@@ -389,32 +389,79 @@ Referensi lain yang ikut menunjuk path lama dan sudah diperbaiki: `crontab -l` (
 
 ---
 
-## 7. Menyisipkan Screenshot (Opsional)
+## 7. Bukti Visual — Screenshot Before vs After
 
-Kalau ingin menambahkan tangkapan layar sebelum/sesudah di dokumen ini:
+Semua screenshot diambil otomatis dengan Playwright + Chromium headless, viewport **1280×800**,
+dari dua instance Kimai 2.74.0 dengan **data dummy identik**:
 
-1. Buat folder `docs/img/`.
-2. Simpan file dengan nama jelas, misalnya:
-
-   ```text
-   docs/img/timer-before-hhmm.png
-   docs/img/timer-after-hhmmss.png
-   docs/img/modal-create-before.png
-   docs/img/modal-create-after.png
-   ```
-
-3. Sisipkan di bagian terkait:
-
-   ```markdown
-   | Before | After |
-   |---|---|
-   | ![Timer sebelum](img/timer-before-hhmm.png) | ![Timer sesudah](img/timer-after-hhmmss.png) |
-   ```
+| | Before | After |
+|---|---|---|
+| Image | `kimai/kimai2:2.74.0` (asli) | `kimai-custom:2.74.0-hhmmss` |
+| Data dummy | PT Demo Nusantara · Sistem Internal · Pengembangan Fitur | idem |
+| User demo | `admin` (AD) | idem |
 
 > [!NOTE]
-> Screenshot bersifat opsional — semua perbandingan di dokumen ini sudah dibuktikan lewat
-> output teks dan hasil uji. Kalau screenshot diambil dari environment kantor, blur dulu
-> bagian yang memuat IP/hostname/nama user sebelum di-commit.
+> Data dummy dipilih sengaja: **tidak ada** data, nama, atau IP kantor di screenshot.
+> Kedua instance adalah container sementara di laptop, bukan VM produksi.
+
+### 7.1 Timer aktif + daftar timesheet
+
+| Before (Upstream 2.74.0) | After (Custom HH:MM:SS) |
+|---|---|
+| ![Timer HH:MM sebelum](img/before-timer.png) | ![Timer HH:MM:SS sesudah](img/after-timer.png) |
+
+Yang diperhatikan:
+
+- **Header stop-button**: `1:24` (Before) vs `01:23:52` (After) — detik kini terlihat.
+- **Kolom DURATION**: `1:00` / `1:24` vs `01:00:00` / `01:23:52` — padding konsisten.
+- **Pill total di judul**: `1:00` vs `01:00:00` — hanya hitungan record selesai, live entry
+  tidak dijumlahkan.
+
+### 7.2 Modal `+ Buat` — kolom "Mulai dari"
+
+| Before (Upstream 2.74.0) | After (Custom HH:MM:SS) |
+|---|---|
+| ![Modal tanpa detik sebelum](img/before-modal.png) | ![Modal dengan detik sesudah](img/after-modal.png) |
+
+- **Before**: `7:19 AM` — tanpa detik; detik selalu `:00` saat disimpan.
+- **After**: `7:20:44 AM` — menit dan **detik** terlihat, dan nilainya berdetak tiap 1000 ms
+  selama modal terbuka (berhenti begitu kolom disentuh).
+
+### 7.3 Timer tepat setelah submit `+ Buat`
+
+| Before (Upstream 2.74.0) | After (Custom HH:MM:SS) |
+|---|---|
+| ![Timer melompat sesudah submit, before](img/before-start.png) | ![Timer mulai presisi, after](img/after-start.png) |
+
+| | Before | After |
+|---|---|---|
+| Disubmit sekitar | detik `:45` | detik `:45` |
+| Jam mulai yang terkirim | `7:19 AM` (detik dibuang → `07:19:00`) | `7:20:44 AM` (detik ikut terkirim) |
+| Timer di header (`~1.4s` setelah submit) | `0:00` | `00:00:01` |
+
+> [!IMPORTANT]
+> Before: jam mulai dipotong ke menit penuh (`:00`), jadi selisih 45 detik terhadap jam
+> dinding **hilang**. After: detik ikut terkirim (`07:20:44`), jadi timer mulai presisi dari
+> `00:00:00`/`00:00:01` sesuai latensi request.
+
+### 7.4 Cara mengambil ulang screenshot
+
+Script Playwright yang dipakai ada di [`docs/tools/screenshot.js`](tools/screenshot.js)
+(viewport 1280×800, login demo, buat data dummy, ambil 3 gambar):
+
+```bash
+# kedua instance jalan di port 8091 (before) & 8092 (after)
+KIMAI_PASS='<password demo>' node docs/tools/screenshot.js 8091 before
+KIMAI_PASS='<password demo>' node docs/tools/screenshot.js 8092 after
+```
+
+Kredensial demo dibaca dari env (`KIMAI_EMAIL` default `admin@demo.test`, `KIMAI_PASS` wajib
+lewat env) — tidak ada password di repo.
+
+> [!NOTE]
+> Kalau mengambil ulang: pastikan pakai **data dummy**, jangan data kantor. Nama customer,
+> project, activity, dan user demo (`admin@demo.test`) di atas sengaja generik agar aman
+> untuk repo publik.
 
 ---
 

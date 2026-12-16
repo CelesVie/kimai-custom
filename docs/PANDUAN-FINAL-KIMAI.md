@@ -465,7 +465,9 @@ Kalau durasi tampil `12:34` (tanpa detik), yang salah biasanya salah satu dari d
 ├── docs/
 │   ├── BEFORE-VS-AFTER.md        ← perbandingan sebelum vs sesudah
 │   ├── CHANGELOG-2026-12-15.md   ← log pekerjaan
-│   └── PANDUAN-FINAL-KIMAI.md    ← dokumen ini
+│   ├── PANDUAN-FINAL-KIMAI.md    ← dokumen ini
+│   ├── img/                      ← screenshot before/after (6 PNG, 1280×800)
+│   └── tools/screenshot.js       ← Playwright script pengambil screenshot
 ├── Dockerfile                    ← upstream, tidak dimodifikasi
 ├── assets/js/                    ← 4 file dipatch
 ├── src/Utils/Duration.php        ← format durasi server-side
