@@ -185,6 +185,7 @@ class TimesheetEditForm extends AbstractType
         $builder->add('begin_time', TimePickerType::class, array_merge($timeOptions, [
             'label' => 'starttime',
             'mapped' => false,
+            'with_seconds' => true,
             'constraints' => [
                 new NotBlank()
             ]
@@ -220,11 +221,9 @@ class TimesheetEditForm extends AbstractType
                     return;
                 }
 
-                $seconds = 0;
-                // if the user did not change the time, make sure to keep the seconds (ONLY if the timesheet is already existing)
-                if ($data->getBegin()?->format('H:i') === $time->format('H:i') && $data->getId() !== null) {
-                    $seconds = $data->getBegin()->format('s') ?? 0;
-                }
+                // The begin_time field now carries seconds (with_seconds), so take them
+                // straight from the submitted value. No special-case needed anymore.
+                $seconds = (int) $time->format('s');
 
                 // mutable datetime are a problem for doctrine
                 $newDate = clone $date;

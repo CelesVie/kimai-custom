@@ -3,7 +3,7 @@
     "app": {
       "js": [
         "/build/runtime.35744075.js",
-        "/build/app.22a791f0.js"
+        "/build/app.ba80b50e.js"
       ],
       "css": [
         "/build/app.b744426b.css"
@@ -81,7 +81,7 @@
   },
   "integrity": {
     "/build/runtime.35744075.js": "sha384-2SHSotqfhAnIU7rDflYMfkpzHL4NcD/mhD/DsS28cGwmEsAd1uylJV4mf+ZpgNho",
-    "/build/app.22a791f0.js": "sha384-e8JdCii7FDxs2fgBGrqpfzbb/ycg+T3tdU7nYuPdMQT7dQ5YfRF6w1pRlV0mYROQ",
+    "/build/app.ba80b50e.js": "sha384-WqlIWQWvRa43uahdj7Dcr0EVwqq1g96RNrevX93APXewqG7W7Awydblm75xqvqKR",
     "/build/app.b744426b.css": "sha384-ei0KsoRVpVggWTpEJConzhJugJe4fEG8/52tf0Lu5u8p5DylrIzcwWv1n9tWOR/t",
     "/build/app-rtl.eaf19a20.js": "sha384-uULWOK6Wcxri6TP46Muw/EA5HqkkCbReADZf/aRwlMApLc757Y7yWlmxaXNgCkcf",
     "/build/app-rtl.8da24461.css": "sha384-w4fpya//baXCFfNSSkqnXiYJ4YpdtyGtT32223j3MW3+zQoioYeSjQsBDdfA7XwO",

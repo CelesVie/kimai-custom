@@ -19,6 +19,7 @@ final class FormFormatConverter
     public const PATTERN_HOUR_SINGLE = '([0-9]|[1][0-9]|2[0-3])';
     public const PATTERN_HOUR_DOUBLE = '([0-9]|[01][0-9]|2[0-3])';
     public const PATTERN_MINUTES = '([0-5][0-9])';
+    public const PATTERN_SECONDS = '([0-5][0-9])';
 
     /**
      * This defines the mapping between ICU date format and PHP Date format.
@@ -38,6 +39,7 @@ final class FormFormatConverter
         'h' => 'g',     // g = 12-hour format of an hour without leading zeros	1 through 12
         'H' => 'G',     // G = 24-hour format of an hour without leading zeros	0 through 23
                         // h = 12-hour format of an hour with leading zeros	01 through 12
+        'ss' => 's',    // s = seconds with leading zeros	00 through 59
     ];
 
     public function convert(string $format): string
@@ -82,6 +84,7 @@ final class FormFormatConverter
         $pattern = str_replace('g', self::PATTERN_HOUR_SINGLE, $pattern);
         $pattern = str_replace('i', self::PATTERN_MINUTES, $pattern);
         $pattern = str_replace('mm', self::PATTERN_MINUTES, $pattern);
+        $pattern = str_replace('ss', self::PATTERN_SECONDS, $pattern);
         $pattern = str_replace('A', '(AM|PM|am|pm){1}', $pattern);
         $pattern = str_replace('a', '(AM|PM|am|pm){1}', $pattern);
         $pattern = str_replace('*****', 'h', $pattern);

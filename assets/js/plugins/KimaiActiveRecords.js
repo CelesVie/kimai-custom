@@ -56,7 +56,8 @@ export default class KimaiActiveRecords extends KimaiPlugin {
         const handle = () => {
             this._updateDuration();
         };
-        this._updatesHandler = setInterval(handle, 10000);
+        // 1s so the HH:MM:SS timer's seconds digit actually ticks
+        this._updatesHandler = setInterval(handle, 1000);
         document.addEventListener('kimai.timesheetUpdate', handle);
         document.addEventListener('kimai.reloadedContent', handle);
     }

@@ -33,6 +33,13 @@ export default class KimaiTimesheetForm extends KimaiFormPlugin {
         }
 
         // fields can be null, e.g. begin and end do not exist in duration-only mode
+        this._stopBeginTicker();
+        this._beginTickerListeners?.forEach(([element, event]) => {
+            element?.removeEventListener(event, this._beginTickerStopper);
+        });
+        delete this._beginTickerListeners;
+        delete this._beginTickerStopper;
+
         this._beginDate?.removeEventListener('change', this._beginListener);
         this._beginTime?.removeEventListener('change', this._beginListener);
         this._beginTime?.removeEventListener('blur', this._beginBlurListener);
@@ -108,12 +115,63 @@ export default class KimaiTimesheetForm extends KimaiFormPlugin {
         this._endTime.addEventListener('blur', this._endBlurListener);
         this._duration.addEventListener('change', this._durationListener);
 
+        // Create mode: keep "begin" at the current time (including seconds) while the
+        // timer has not been started yet. Manually editing Timesheets must not tick.
+        this._beginTicker = null;
+        if (this._isCreateMode(form) && this._endTime.value === '') {
+            this._beginTickerStopper = () => this._stopBeginTicker();
+            this._beginTickerListeners = [
+                [this._beginTime, 'focus'], [this._beginTime, 'input'],
+                [this._beginTime, 'keydown'], [this._beginTime, 'change'],
+                [this._endTime, 'focus'], [this._endTime, 'input'],
+                [this._endTime, 'keydown'], [this._endTime, 'change'],
+            ];
+            this._beginTickerListeners.forEach(([element, event]) => {
+                element.addEventListener(event, this._beginTickerStopper);
+            });
+            this._beginTicker = setInterval(() => {
+                if (this._endTime.value !== '') {
+                    this._stopBeginTicker();
+                    return;
+                }
+                this._applyDateToField(DateTime.now(), this._beginDate, this._beginTime);
+            }, 1000);
+            // sync immediately instead of waiting for the first tick
+            this._applyDateToField(DateTime.now(), this._beginDate, this._beginTime);
+        }
+
         if (this._duration !== null && this._durationToggle !== null) {
             this._durationToggleListener = () => {
                 this._durationToggle.classList.toggle('text-success');
             };
             this._durationToggle.addEventListener('click', this._durationToggleListener);
         }
+    }
+
+    /**
+     * New timesheet modal ("+ Buat" / timesheet_create) must be distinguished
+     * from the edit modal of an existing record.
+     *
+     * @param {HTMLFormElement} form
+     * @returns {boolean}
+     * @private
+     */
+    _isCreateMode(form)
+    {
+        const action = form.getAttribute('action') || '';
+
+        return /\/create(\?|$)/.test(action);
+    }
+
+    /**
+     * @private
+     */
+    _stopBeginTicker()
+    {
+        if (this._beginTicker !== null && this._beginTicker !== undefined) {
+            clearInterval(this._beginTicker);
+        }
+        this._beginTicker = null;
     }
 
     _parseBeginTime()
@@ -177,6 +235,7 @@ export default class KimaiTimesheetForm extends KimaiFormPlugin {
         let suffix = '';
         let hour = 0;
         let minute = 0;
+        let second = 0;
 
         let timePart = formatted;
         const ampmMatch = formatted.match(/\s*(AM|PM)$/i);
@@ -186,9 +245,10 @@ export default class KimaiTimesheetForm extends KimaiFormPlugin {
         }
 
         if (timePart.indexOf(':') !== -1) {
-            const match = timePart.match(/(?:(\d+):)?(\d+)/);
+            const match = timePart.match(/(?:(\d+):)?(\d+)(?::(\d+))?/);
             hour = parseInt(match?.[1] || 0, 10);
             minute = parseInt(match?.[2] || 0, 10);
+            second = parseInt(match?.[3] || 0, 10);
         } else {
             timePart = timePart.replace(/:/, '');
 
@@ -209,10 +269,12 @@ export default class KimaiTimesheetForm extends KimaiFormPlugin {
 
         hour = parseInt(hour);
         minute = parseInt(minute);
+        second = parseInt(second);
 
         // just in case a person entered a wrong time like 35 hours
         hour = hour % 24;
         minute = minute % 60;
+        second = second % 60;
 
         // format is 12-hour
         if (format.toUpperCase().indexOf('A') !== -1) {
@@ -253,6 +315,9 @@ export default class KimaiTimesheetForm extends KimaiFormPlugin {
         }
 
         formatted = hour + ':' + minute.toString().padStart(2, '0');
+        if (format.indexOf('ss') !== -1 || format.indexOf('s') !== -1) {
+            formatted = formatted + ':' + second.toString().padStart(2, '0');
+        }
         if (suffix !== '') {
             formatted = formatted + ' ' + suffix.trim();
         }
@@ -487,12 +552,16 @@ export default class KimaiTimesheetForm extends KimaiFormPlugin {
 
         const hours = Math.floor(seconds / 3600);
         let minutes = Math.floor((seconds - (hours * 3600)) / 60);
+        let rest = Math.floor(seconds % 60);
 
         if (minutes < 10) {
             minutes = '0' + minutes;
         }
+        if (rest < 10) {
+            rest = '0' + rest;
+        }
 
-        this._duration.value = hours + ':' + minutes;
+        this._duration.value = hours + ':' + minutes + ':' + rest;
     }
 
     /**

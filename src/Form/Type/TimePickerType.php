@@ -35,13 +35,20 @@ final class TimePickerType extends AbstractType
             'locale' => \Locale::getDefault(),
             'model_timezone' => date_default_timezone_get(),
             'view_timezone' => date_default_timezone_get(),
-            'block_prefix' => 'time'
+            'block_prefix' => 'time',
+            'with_seconds' => false,
         ]);
 
         $resolver->setDefault('time_format', function (Options $options): string {
             // We used the configured time format via "getTimeFormat()" for entering times before, but it caused issues.
             // So now we only allow two different input types: 12-hour with AM/PM suffix and 24-hour
-            return $this->localeService->is24Hour($options['locale']) ? 'HH:mm' : 'h:mm a';
+            $is24Hour = $this->localeService->is24Hour($options['locale']);
+
+            if ($options['with_seconds']) {
+                return $is24Hour ? 'HH:mm:ss' : 'h:mm:ss a';
+            }
+
+            return $is24Hour ? 'HH:mm' : 'h:mm a';
         });
 
         $resolver->setDefault('format', function (Options $options): string {
@@ -60,6 +67,10 @@ final class TimePickerType extends AbstractType
         $view->vars['format'] = $options['format'];
         $view->vars['time_format'] = $options['time_format'];
         $view->vars['js_format'] = (new JavascriptFormatConverter())->convert($options['time_format']); // @phpstan-ignore argument.type
+
+        if ($options['with_seconds']) {
+            $view->vars['attr'] = array_merge($view->vars['attr'], ['step' => '1']);
+        }
     }
 
     public function buildForm(FormBuilderInterface $builder, array $options): void

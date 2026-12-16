@@ -17,7 +17,7 @@ final class Duration
     public const FORMAT_COLON = 'colon';
     public const FORMAT_NATURAL = 'natural';
     public const FORMAT_DECIMAL = 'decimal';
-    public const FORMAT_DEFAULT = '%h:%m';
+    public const FORMAT_DEFAULT = '%h:%m:%s';
 
     public function formatDecimal(?int $seconds): float
     {
@@ -52,9 +52,15 @@ final class Duration
         $minute = (int) floor((int) ($seconds / 60) % 60);
         $minute = $minute > 9 ? $minute : '0' . $minute;
 
-        $formatted = str_replace('%h', (string) $hour, $format);
+        $second = (int) ($seconds % 60);
+        $second = $second > 9 ? $second : '0' . $second;
 
-        return str_replace('%m', (string) $minute, $formatted);
+        $paddedHour = $hour > 9 ? (string) $hour : '0' . $hour;
+
+        $formatted = str_replace('%h', $paddedHour, $format);
+        $formatted = str_replace('%m', (string) $minute, $formatted);
+
+        return str_replace('%s', (string) $second, $formatted);
     }
 
     /**

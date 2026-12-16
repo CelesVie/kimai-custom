@@ -206,7 +206,7 @@ export default class KimaiDateUtils extends KimaiPlugin {
     {
         duration = duration.shiftTo('hours', 'minutes', 'seconds');
 
-        return this.formatAsDuration(duration.hours, duration.minutes);
+        return this.formatAsDuration(duration.hours, duration.minutes, duration.seconds);
     }
 
     /**
@@ -229,19 +229,28 @@ export default class KimaiDateUtils extends KimaiPlugin {
     /**
      * @param {int} hours
      * @param {int} minutes
+     * @param {int|float} seconds
      * @return {string}
      */
-    formatAsDuration(hours, minutes)
+    formatAsDuration(hours, minutes, seconds)
     {
         let format = this.durationFormat;
 
-        if (hours < 0 || minutes < 0) {
+        // Luxon returns a fractional value for the smallest unit (seconds), so the
+        // sign must be captured before flooring, otherwise the milliseconds leak
+        // into the two-digit second field (45.68 -> "68").
+        if (hours < 0 || minutes < 0 || seconds < 0) {
             hours = Math.abs(hours);
             minutes = Math.abs(minutes);
             format = '-' + format;
         }
 
-        return format.replace('%h', hours.toString()).replace('%m', ('0' + minutes).slice(-2));
+        seconds = Math.floor(Math.abs(seconds || 0));
+
+        return format
+            .replace('%h', hours > 9 ? hours.toString() : '0' + hours)
+            .replace('%m', ('0' + minutes).slice(-2))
+            .replace('%s', ('0' + seconds).slice(-2));
     }
 
     /**

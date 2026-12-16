@@ -60,3 +60,6 @@
 npm-debug.log
 yarn-error.log
 ###< symfony/webpack-encore-bundle ###
+
+# deploy target (host SSH VM kantor) — JANGAN di-commit
+.deploy.env

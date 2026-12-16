@@ -83,11 +83,12 @@ export default class KimaiDurationForm extends KimaiFormPlugin {
     _formatSeconds(seconds)
     {
         const sign = seconds < 0 ? '-' : '';
-        seconds = Math.abs(seconds);
+        seconds = Math.floor(Math.abs(seconds));
         const hours = Math.floor(seconds / 3600);
         const minutes = Math.floor((seconds - (hours * 3600)) / 60);
+        const rest = Math.floor(seconds % 60);
 
-        return sign + hours + ':' + minutes.toString().padStart(2, '0');
+        return sign + hours + ':' + minutes.toString().padStart(2, '0') + ':' + rest.toString().padStart(2, '0');
     }
 
     /**
