@@ -9,7 +9,22 @@ Untuk production, edit placeholder langsung di salinan yang terpasang di VM.
 | File | Renderer | Dipakai di |
 | --- | --- | --- |
 | `custom-invoice-id.html.twig` | HTML (siap cetak / print browser) | Admin -> Invoice templates -> Renderer `custom-invoice-id`, lalu menu **Invoices** |
+| `custom-invoice-pdf.pdf.twig` | PDF (mPDF, unduh PDF langsung) | Admin -> Invoice templates -> Renderer `custom-invoice-pdf`, lalu menu **Invoices** |
 | `custom-laporan-id.pdf.twig` | PDF (mPDF) | Menu **Export** -> tombol `custom laporan id` |
+
+### Invoice HTML/Print vs PDF Langsung
+
+- `custom-invoice-id.html.twig` menghasilkan halaman HTML yang siap dicetak lewat browser
+  (Ctrl+P / Save as PDF). Lebih ringan dan cepat untuk preview.
+- `custom-invoice-pdf.pdf.twig` menghasilkan file PDF langsung dari mPDF saat invoice
+  dibuat/diunduh. Layout memakai tabel (tanpa flex/grid), margin A4 diatur lewat
+  `pdfContext.setOption(...)`, dan footer nomor halaman memakai direktif mPDF.
+
+> Penting: ID dokumen invoice diambil dari nama file sebelum titik pertama dan disimpan
+> ke kolom `renderer` `InvoiceTemplate` yang panjangnya maksimal **20 karakter**
+> (`varchar(20)` + `Assert\Length(max: 20)`). Nama `custom-invoice-id-pdf` panjangnya
+> 21 karakter sehingga ditolak database (`Data too long for column 'renderer'`);
+> karena itu file PDF memakai nama `custom-invoice-pdf.pdf.twig` (ID 18 karakter).
 
 ## Placeholder yang Harus Diganti
 
@@ -61,6 +76,8 @@ Langkah pasang:
 sudo mkdir -p /opt/kimai/kimai-data/invoices /opt/kimai/kimai-data/export
 sudo install -o 33 -g 33 -m 644 custom-invoice-id.html.twig \
   /opt/kimai/kimai-data/invoices/custom-invoice-id.html.twig
+sudo install -o 33 -g 33 -m 644 custom-invoice-pdf.pdf.twig \
+  /opt/kimai/kimai-data/invoices/custom-invoice-pdf.pdf.twig
 sudo install -o 33 -g 33 -m 644 custom-laporan-id.pdf.twig \
   /opt/kimai/kimai-data/export/custom-laporan-id.pdf.twig
 sudo chown -R 33:33 /opt/kimai/kimai-data/invoices /opt/kimai/kimai-data/export
@@ -83,6 +100,7 @@ docker exec kimai-app php /opt/kimai/bin/console kimai:export:create \
   --start=2026-01-01 --end=2026-01-31 --exported=all --directory=/tmp
 ```
 
-Untuk invoice: pilih renderer `custom-invoice-id` pada **Admin -> Invoice templates**
-(atau gunakan `kimai:invoice:create --template=<id> --preview=/tmp`), lalu cek menu
-**Invoices** -> preview/print.
+Untuk invoice: pilih renderer `custom-invoice-id` (HTML/Print) atau `custom-invoice-pdf`
+(PDF langsung) pada **Admin -> Invoice templates**, lalu cek menu **Invoices** ->
+preview/print atau unduh. Catatan: pada CLI, `--template` bisa tertimpa oleh invoice
+template default milik customer bila sudah diset.

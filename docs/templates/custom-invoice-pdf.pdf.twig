@@ -1,0 +1,417 @@
+{#
+    Template invoice kustom Kimai 2.74 - renderer PDF (mPDF), unduh PDF langsung.
+    Salinan dari custom-invoice-id.html.twig dengan CSS yang disesuaikan untuk mPDF.
+    Ganti semua placeholder ber-tanda kurung siku, misalnya [NAMA PERUSAHAAN],
+    dengan data perusahaan Anda sebelum dipakai di production.
+#}
+{% set _opt = pdfContext.setOption('margin_top', 14) %}
+{% set _opt = pdfContext.setOption('margin_bottom', 16) %}
+{% set _opt = pdfContext.setOption('margin_left', 12) %}
+{% set _opt = pdfContext.setOption('margin_right', 12) %}
+{% set _opt = pdfContext.setOption('default_font', 'dejavusans') %}
+<!DOCTYPE html>
+<html lang="{{ invoice['invoice.language'] }}">
+<head>
+    <meta charset="utf-8">
+    <title>Invoice {{ invoice['invoice.number'] }}</title>
+    <style>
+        body {
+            font-family: dejavusans, sans-serif;
+            font-size: 8.5pt;
+            line-height: 1.35;
+            color: #1f2937;
+            margin: 0;
+            padding: 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        td, th {
+            vertical-align: top;
+        }
+        .header {
+            border-bottom: 1.5px solid #1e3a5f;
+        }
+        .header td {
+            padding: 0 0 8px 0;
+        }
+        .company-name {
+            font-size: 16pt;
+            font-weight: bold;
+            color: #1e3a5f;
+            line-height: 1.2;
+        }
+        .company-meta {
+            margin-top: 2px;
+            font-size: 8pt;
+            color: #4b5563;
+            line-height: 1.45;
+        }
+        .doc-title {
+            text-align: right;
+        }
+        .doc-title h1 {
+            margin: 0;
+            font-size: 21pt;
+            letter-spacing: 1.5px;
+            font-weight: bold;
+            color: #1e3a5f;
+            line-height: 1.1;
+        }
+        .doc-number {
+            margin-top: 2px;
+            font-size: 8.5pt;
+            color: #6b7280;
+        }
+        .meta {
+            margin-top: 14px;
+        }
+        .bill-to-label,
+        .meta-side-label {
+            font-size: 7.5pt;
+            font-weight: bold;
+            color: #6b7280;
+            margin-bottom: 3px;
+        }
+        .bill-to-name {
+            font-size: 10pt;
+            font-weight: bold;
+            color: #111827;
+        }
+        .bill-to-address {
+            margin-top: 1px;
+            color: #374151;
+            font-size: 8.5pt;
+        }
+        .meta-side-label {
+            text-align: right;
+        }
+        .meta-side td {
+            padding: 1.5px 0;
+            font-size: 8.5pt;
+        }
+        .meta-side td.label {
+            color: #6b7280;
+            width: 45%;
+            text-align: left;
+        }
+        .meta-side td.value {
+            text-align: right;
+            font-weight: bold;
+            color: #111827;
+            white-space: nowrap;
+        }
+        .items {
+            margin-top: 16px;
+        }
+        .items th {
+            background-color: #1e3a5f;
+            color: #ffffff;
+            font-size: 7.5pt;
+            font-weight: bold;
+            text-align: left;
+            padding: 6px 5px;
+            border: 0.2mm solid #1e3a5f;
+        }
+        .items td {
+            padding: 5px 5px;
+            border: 0.2mm solid #cbd5e1;
+            vertical-align: top;
+            font-size: 8pt;
+        }
+        .items tr.even td {
+            background-color: #f9fafb;
+        }
+        .items th.right,
+        .items td.right {
+            text-align: right;
+            white-space: nowrap;
+        }
+        .items th.center,
+        .items td.center {
+            text-align: center;
+            white-space: nowrap;
+        }
+        .project-name {
+            font-weight: bold;
+            color: #111827;
+        }
+        .activity-name {
+            color: #4b5563;
+            font-size: 7.5pt;
+            margin-top: 1px;
+        }
+        .muted {
+            color: #6b7280;
+            font-size: 7.5pt;
+        }
+        .totals-wrap {
+            margin-top: 8px;
+        }
+        .totals td {
+            padding: 3px 5px;
+            font-size: 8.5pt;
+        }
+        .totals td.label {
+            text-align: right;
+            color: #4b5563;
+        }
+        .totals td.value {
+            text-align: right;
+            white-space: nowrap;
+            width: 38%;
+            font-weight: bold;
+            color: #111827;
+        }
+        .totals tr.grand-total td {
+            border-top: 1.5px solid #1e3a5f;
+            padding-top: 5px;
+            font-size: 10.5pt;
+            font-weight: bold;
+            color: #1e3a5f;
+        }
+        .payment {
+            margin-top: 16px;
+            border: 0.2mm solid #cbd5e1;
+            background-color: #f8fafc;
+            padding: 9px 10px;
+        }
+        .payment-title {
+            font-size: 7.5pt;
+            font-weight: bold;
+            color: #1e3a5f;
+            margin-bottom: 5px;
+        }
+        .payment td {
+            padding: 1.5px 0;
+            font-size: 8.5pt;
+        }
+        .payment td.label {
+            width: 28%;
+            color: #4b5563;
+        }
+        .payment td.value {
+            font-weight: bold;
+            color: #111827;
+        }
+        .payment-terms {
+            margin-top: 6px;
+            font-size: 8pt;
+            color: #4b5563;
+        }
+        .signatures {
+            margin-top: 26px;
+        }
+        .signatures td {
+            width: 50%;
+            text-align: center;
+            padding: 0 12px;
+            font-size: 8.5pt;
+        }
+        .sig-role {
+            color: #4b5563;
+        }
+        .sig-company {
+            font-weight: bold;
+            margin-top: 1px;
+            color: #111827;
+        }
+        .sig-space {
+            height: 54px;
+        }
+        .sig-line {
+            border-top: 0.2mm solid #374151;
+            width: 80%;
+            margin: 0 auto;
+            padding-top: 3px;
+            font-size: 8pt;
+            color: #374151;
+        }
+        .footer-note {
+            margin-top: 18px;
+            padding-top: 6px;
+            border-top: 0.2mm solid #e5e7eb;
+            font-size: 7.5pt;
+            color: #9ca3af;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+<!--mpdf
+<htmlpagefooter name="invoiceFooter">
+<table style="border-top: 0.2mm solid #cbd5e1; font-size: 7.5pt; color: #6b7280;">
+    <tr>
+        <td align="left">Invoice {{ invoice['invoice.number'] }} &ndash; [NAMA PERUSAHAAN]</td>
+        <td align="right">Halaman {PAGENO} dari {nb}</td>
+    </tr>
+</table>
+</htmlpagefooter>
+<sethtmlpagefooter name="invoiceFooter" value="on" />
+mpdf-->
+
+<table class="header">
+    <tr>
+        <td style="width: 58%;">
+            <div class="company-name">[NAMA PERUSAHAAN]</div>
+            <div class="company-meta">
+                [ALAMAT PERUSAHAAN]<br>
+                [KONTAK / EMAIL]<br>
+                NPWP: [NPWP]
+            </div>
+        </td>
+        <td class="doc-title" style="width: 42%;">
+            <h1>INVOICE</h1>
+            <div class="doc-number">No. {{ invoice['invoice.number'] }}</div>
+        </td>
+    </tr>
+</table>
+
+<table class="meta">
+    <tr>
+        <td style="width: 54%;">
+            <div class="bill-to-label">DITAGIHKAN KEPADA</div>
+            <div class="bill-to-name">{{ invoice['customer.company']|default(invoice['customer.name']) }}</div>
+            <div class="bill-to-address">{{ invoice['customer.address']|nl2br }}</div>
+            {% if invoice['customer.vat_id'] is not empty %}
+                <div class="muted">NPWP: {{ invoice['customer.vat_id'] }}</div>
+            {% endif %}
+        </td>
+        <td style="width: 46%;">
+            <div class="meta-side-label">DETAIL INVOICE</div>
+            <table class="meta-side">
+                <tr>
+                    <td class="label">Tanggal Terbit</td>
+                    <td class="value">{{ invoice['invoice.date'] }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Jatuh Tempo</td>
+                    <td class="value">{{ invoice['invoice.due_date'] }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Proyek</td>
+                    <td class="value">{{ invoice['project.name']|default('-') }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Mata Uang</td>
+                    <td class="value">{{ invoice['invoice.currency'] }}</td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+
+<table class="items">
+    <thead>
+        <tr>
+            <th style="width: 12%;">TANGGAL</th>
+            <th style="width: 23%;">PROYEK / AKTIVITAS</th>
+            <th>DESKRIPSI TUGAS</th>
+            <th class="center" style="width: 11%;">DURASI</th>
+            <th class="right" style="width: 13%;">TARIF</th>
+            <th class="right" style="width: 14%;">SUBTOTAL</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for item in entries %}
+            <tr class="{{ cycle(['odd', 'even'], loop.index0) }}">
+                <td>{{ item['entry.begin'] }}</td>
+                <td>
+                    <div class="project-name">{{ item['entry.project'] }}</div>
+                    {% if item['entry.activity'] is not empty %}
+                        <div class="activity-name">{{ item['entry.activity'] }}</div>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if item['entry.description'] is not empty %}
+                        {{ item['entry.description']|nl2br }}
+                    {% else %}
+                        {{ item['entry.description_safe'] }}
+                    {% endif %}
+                </td>
+                <td class="center">{{ item['entry.duration']|duration }}</td>
+                <td class="right">{{ item['entry.rate'] }}</td>
+                <td class="right">{{ item['entry.total'] }}</td>
+            </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<table class="totals-wrap">
+    <tr>
+        <td style="width: 42%;" colspan="1">
+            {% if invoice['template.contact'] is not empty %}
+                <div class="payment-terms"><strong>Kontak:</strong> {{ invoice['template.contact'] }}</div>
+            {% endif %}
+        </td>
+        <td style="width: 58%;">
+            <table class="totals">
+                <tr>
+                    <td class="label">Subtotal</td>
+                    <td class="value">{{ invoice['invoice.subtotal'] }}</td>
+                </tr>
+                {% for taxRow in invoice['invoice.tax_rows'] %}
+                    {% if taxRow['show'] %}
+                        <tr>
+                            <td class="label">{{ taxRow['name'] }} ({{ taxRow['rate'] }}%)</td>
+                            <td class="value">{{ taxRow['amount']|money(taxRow['currency']) }}</td>
+                        </tr>
+                    {% endif %}
+                {% endfor %}
+                <tr class="grand-total">
+                    <td class="label">Total Tagihan</td>
+                    <td class="value">{{ invoice['invoice.total'] }}</td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+
+<div class="payment">
+    <div class="payment-title">INSTRUKSI PEMBAYARAN</div>
+    <table>
+        <tr>
+            <td class="label">Nama Bank</td>
+            <td class="value">[NAMA BANK]</td>
+        </tr>
+        <tr>
+            <td class="label">No. Rekening</td>
+            <td class="value">[NO. REKENING]</td>
+        </tr>
+        <tr>
+            <td class="label">Atas Nama</td>
+            <td class="value">[ATAS NAMA]</td>
+        </tr>
+    </table>
+    {% if invoice['template.payment_terms'] is not empty %}
+        <div class="payment-terms">
+            {{ invoice['template.payment_terms']|md2html }}
+        </div>
+    {% endif %}
+</div>
+
+<table class="signatures">
+    <tr>
+        <td>
+            <div class="sig-role">Hormat kami,</div>
+            <div class="sig-company">[NAMA PERUSAHAAN]</div>
+            <div class="sig-space"></div>
+            <div class="sig-line">[NAMA PENANGGUNG JAWAB]</div>
+        </td>
+        <td>
+            <div class="sig-role">Disetujui oleh,</div>
+            <div class="sig-company">{{ invoice['customer.company']|default(invoice['customer.name']) }}</div>
+            <div class="sig-space"></div>
+            <div class="sig-line">[NAMA PENERIMA]</div>
+        </td>
+    </tr>
+</table>
+
+<div class="footer-note">
+    Invoice ini diterbitkan secara elektronik dan sah tanpa tanda tangan basah.
+    Terima kasih atas kepercayaan dan kerja sama Anda.
+</div>
+
+</body>
+</html>
