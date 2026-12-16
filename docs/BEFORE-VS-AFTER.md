@@ -1,0 +1,423 @@
+# Before vs After — Kimai Custom
+
+> Ringkasan seluruh perubahan sistem Kimai: dari **bawaan upstream + bind-mount patch**
+> sampai **production saat ini** (image custom, skrip otomatis, `/opt/kimai`, repo publik).
+>
+> **Basis perbandingan:** Kimai 2.74.0 upstream → branch `custom-hhmmss` (commit squash di atas tag `2.74.0`).
+> **Tanggal:** 16 Desember 2026
+
+---
+
+## TL;DR
+
+| Area | Sebelum | Sesudah |
+|---|---|---|
+| **Format durasi** | `HH:MM` (detik disembunyikan) | `HH:MM:SS` global, tick 1 detik |
+| **Timer aktif** | refresh 10 detik, tampak melompat | refresh **1 detik**, halus |
+| **Modal `+ Buat`** | kolom mulai `HH:MM`, detik dikunci `:00` | kolom mulai `HH:MM:SS` berdetak realtime |
+| **Timer mulai** | loncat ke `00:00:51` (acak) | mulai presisi `00:00:00`/`00:00:01` |
+| **Deployment** | image resmi + **bind-mount 3 file** manual | **image custom** hasil `pnpm run build` + `docker build` |
+| **SRI hash** | dihitung tangan (`openssl`), rawan salah | dihitung **otomatis** oleh Webpack Encore |
+| **Update versi** | manual, rawan konflik & disk penuh | `./rebuild.sh <versi>` satu perintah |
+| **Rollback** | tidak ada | `trap` auto-rollback + 3 lapis backup |
+| **Direktori** | `/home/<USER>/kimai` | `/opt/kimai` (standar Linux) |
+| **Host VM** | tertulis di repo | `.deploy.env` (git-ignored) |
+| **Visibilitas repo** | private | **public** (ter-sanitasi) |
+
+**Satu kalimat:** dari *tambalan darurat yang rapuh* menjadi *fork yang bisa dibangun ulang,
+diuji, di-rollback, dan dibagikan*.
+
+---
+
+## 1. Format Durasi & Timer Aktif
+
+### 1.1 Perbandingan
+
+| Aspek | Sebelum | Sesudah |
+|---|---|---|
+| Konstanta PHP | `FORMAT_DEFAULT = '%h:%m'` | `FORMAT_DEFAULT = '%h:%m:%s'` |
+| Padding jam | tidak ada (`1:00`) | 2 digit (`01:00:00`), >99 jam tetap utuh (`120:05:09`) |
+| Detik | tidak ditampilkan | selalu ditampilkan, 2 digit |
+| Tick timer aktif | `setInterval(handle, 10000)` | `setInterval(handle, 1000)` |
+| Detik desimal Luxon | `45.68` → `"68"` (bug) | `Math.floor` → `45` |
+| Lapisan terdampak | PHP saja (JS tidak tau `%s`) | PHP **+** 4 file `assets/js/` |
+
+### 1.2 Contoh output
+
+**Sebelum**
+
+```text
+DURATION
+12:34          ← detik disembunyikan
+01:00          ← tidak ada kolom detik
+```
+
+**Sesudah**
+
+```text
+DURATION
+12:34:56       ← jam:menit:detik, padding konsisten
+01:00:00
+120:05:09      ← durasi panjang tidak dipotong
+```
+
+### 1.3 Jebakan: float detik dari Luxon
+
+Luxon mengembalikan **pecahan** pada unit terkecil (`seconds`), sementara `hours`/`minutes` integer:
+
+```js
+Duration.fromISO('PT45.68S').shiftTo('hours','minutes','seconds')
+// { hours: 0, minutes: 0, seconds: 45.68 }
+```
+
+`("0" + 45.68).slice(-2)` mengambil dua digit **milidetik** di belakang koma → `"68"`.
+
+| `seconds` | Sebelum (bug) | Sesudah (`Math.floor`) |
+|---|---|---|
+| `45.68` | `68` | `45` |
+| `7.84` | `84` | `07` |
+| `0.4` | `.4` | `00` |
+| `59.99` | `99` | `59` |
+
+> [!WARNING]
+> `Math.floor()` **wajib di luar** cabang negatif. Tanda negatif diambil dari nilai asli
+> lebih dulu, baru dibulatkan:
+>
+> ```js
+> if (hours < 0 || minutes < 0 || seconds < 0) {
+>     hours = Math.abs(hours); minutes = Math.abs(minutes);
+>     format = '-' + format;
+> }
+> seconds = Math.floor(Math.abs(seconds || 0));
+> ```
+
+---
+
+## 2. Formulir Buat Timesheet (`+ Buat`)
+
+### 2.1 Perbandingan
+
+| Aspek | Sebelum | Sesudah |
+|---|---|---|
+| Kolom "Mulai dari" | `HH:MM` | `HH:MM:SS` (`step="1"`) |
+| Detik saat buka modal | selalu `:00` | mengikuti jam saat ini |
+| Update otomatis | tidak ada | `setInterval(..., 1000)` hanya di **mode buat** |
+| Stop otomatis | n/a | berhenti di `focus`/`input`/`keydown`/`change` kolom mulai **atau** selesai |
+| Cleanup | n/a | `clearInterval` di `destroyForm()` (modal ditutup) |
+| Mode edit record lama | jam tetap | jam tetap (tidak berdetak) |
+| Timer pertama | `00:00:51` (acak) | `00:00:00`/`00:00:01` |
+
+### 2.2 Contoh output
+
+**Sebelum** — buka `+ Buat` pukul 14:22:07:
+
+```text
+Mulai dari:  14:22          ← detik tersembunyi, akan disimpan sebagai 14:22:00
+End:         -
+Duration:    -
+[Simpan]     → timer berjalan tampil 00:00:51   ← melompat karena selisih 51 detik
+```
+
+**Sesudah** — buka `+ Buat` pukul 14:22:07:
+
+```text
+Mulai dari:  14:22:07       ← berdetak 14:22:08, 14:22:09, ...
+End:         -
+Duration:    -
+[Simpan]     → timer berjalan tampil 00:00:01   ← presisi, tidak melompat
+```
+
+### 2.3 Alur ticker
+
+```text
+buka modal + Buat (action berakhiran /create) dan end_time kosong
+   │
+   ├─ setInterval 1000 ms → isi begin_date + begin_time dengan DateTime.now()
+   │
+   ├─ user fokus / mengetik / ubah begin atau end
+   │     └─ clearInterval  → input manual tidak tertimpa
+   │
+   └─ modal ditutup (destroyForm)
+         └─ clearInterval  → tidak ada timer bocor
+```
+
+### 2.4 Empat perubahan yang saling bergantung
+
+> [!IMPORTANT]
+> Mengubah satu lapis saja tidak cukup — keempatnya harus bersama:
+>
+> 1. `src/Form/Type/TimePickerType.php` — opsi `with_seconds`, format `HH:mm:ss` / `h:mm:ss a`, attr `step="1"`
+> 2. `src/Utils/FormFormatConverter.php` — token `ss` → PHP `s` + `PATTERN_SECONDS` untuk regex HTML
+> 3. `src/Form/TimesheetEditForm.php` — `begin_time` pakai `with_seconds`, SUBMIT ambil `(int) $time->format('s')`
+> 4. `assets/js/forms/KimaiTimesheetForm.js` — parser detik + ticker realtime + stop listeners
+
+> [!NOTE]
+> **Rounding bawaan Kimai tetap berlaku.** Default `timesheet.rounding.default.begin/end = 1`
+> membulatkan begin/end ke menit penuh saat record **di-stop**. Itu perilaku upstream.
+> Selama timer masih berjalan, jam mulai tetap presisi.
+
+---
+
+## 3. Deployment & Keamanan Aset (SRI)
+
+### 3.1 Perbandingan
+
+| Aspek | Sebelum (bind-mount) | Sesudah (custom image) |
+|---|---|---|
+| Image | `kimai/kimai2:apache` (resmi) | `kimai-custom:2.74.0-hhmmss` |
+| Cara patch | mount 3 file `.ro` ke container | source di-patch lalu di-build |
+| Build asset | **tidak** dijalankan | `pnpm run build` (Webpack Encore) |
+| Nama bundle | `app.22a791f0.js` (statis, dipatch manual) | `app.ba80b50e.js` (hash isi) |
+| SRI hash | dihitung tangan `openssl`, diedit ke `entrypoints.json` | dihasilkan Encore, valid otomatis |
+| Riwayat perubahan | tidak ada | Git commit + review |
+| Update versi | nama bundle berubah → mount patah | rebuild dari tag, bundle baru konsisten |
+| `Dockerfile` | tidak diubah | tidak diubah (upstream) |
+
+### 3.2 Contoh konfigurasi
+
+**Sebelum** — `docker-compose.yml` (3 bind-mount)
+
+```yaml
+  kimai:
+    image: kimai/kimai2:apache
+    volumes:
+      - ./kimai-data:/opt/kimai/var/data
+      - ./patch/Duration.patched.php:/opt/kimai/src/Utils/Duration.php:ro
+      - ./patch/app.patched.js:/opt/kimai/public/build/app.22a791f0.js:ro
+      - ./patch/entrypoints.patched.json:/opt/kimai/public/build/entrypoints.json:ro
+```
+
+**Sesudah** — image custom, hanya data volume
+
+```yaml
+  kimai:
+    image: kimai-custom:2.74.0-hhmmss
+    pull_policy: never
+    volumes:
+      - ./kimai-data:/opt/kimai/var/data
+```
+
+### 3.3 Kenapa `pnpm run build` wajib
+
+> [!CAUTION]
+> Dockerfile resmi Kimai **tidak** menjalankan build asset:
+>
+> ```bash
+> grep -nE 'pnpm|npm|node|encore|webpack' Dockerfile
+> # -> kosong
+> ```
+>
+> Dockerfile hanya `COPY . /opt/kimai`. `public/build` yang dipakai adalah hasil build yang
+> sudah ter-commit. Tanpa `pnpm run build`, image menyajikan JavaScript lama dan patch di
+> `assets/` tidak berefek apa pun.
+
+Efek sampingnya menguntungkan: hash SRI ikut dihitung Encore, jadi tidak perlu hitung tangan.
+
+| | Bind-mount | Build image |
+|---|---|---|
+| Hash SHA-384 | manual `openssl` + edit JSON | dihitung Encore |
+| Rawan salah | ya → browser menolak JS | tidak (valid by construction) |
+| Reproducible | tidak | konsisten dengan source |
+
+---
+
+## 4. Alur Pembaruan Versi & Manajemen Disk
+
+### 4.1 Perbandingan
+
+| Aspek | Sebelum | Sesudah |
+|---|---|---|
+| Perintah update | manual, banyak langkah | `./rebuild.sh <versi>` |
+| Sumber tag | tidak jelas | remote `upstream` (`kimai/kimai`) |
+| Cherry-pick | manual | otomatis (hanya commit source) |
+| Build | manual | otomatis (encore + docker) |
+| Transfer | `docker save` → file → scp | **compressed SSH pipe streaming** |
+| Cek disk | tidak ada | preflight + guard (butuh 2 image) |
+| Rollback | tidak ada | `trap` otomatis + rollback tar |
+| Gagal cepat | setelah build 2 menit | preflight < 1 detik |
+| Verifikasi | manual | otomatis (image, health, SRI, data, disk) |
+
+### 4.2 Alur skrip
+
+```text
+preflight → fetch tag upstream → cari commit patch → branch baru
+  → cherry-pick → pnpm run build → docker build → verifikasi image
+  → cek disk VM → streaming → edit compose → up -d → tunggu healthy → verifikasi
+```
+
+Mode yang tersedia:
+
+```bash
+./rebuild.sh 2.75.0                 # build + kirim + deploy + verifikasi
+./rebuild.sh 2.75.0 --build-only    # berhenti setelah image lokal (tanpa VM)
+./rebuild.sh 2.75.0 --no-deploy     # kirim ke VM, compose tidak disentuh
+./rebuild.sh                        # pakai tag terbaru dari upstream
+```
+
+### 4.3 Manajemen disk VM
+
+> [!WARNING]
+> VM hanya punya ~**941 MB** sisa dari 5.74 GB (~84% terpakai). Satu image = **1.34 GB**.
+> Dua image **tidak bisa** muat bersamaan.
+>
+> ```text
+> sisa 969 MB, perkiraan kebutuhan 1478 MB
+> error ruang VM tidak cukup
+> ```
+
+Urutan aman yang dijalankan skrip (hanya kalau deploy menyusul):
+
+```text
+1. simpan image lama ke WSL        docker save | gzip  → rollback tar (~315 MB)
+2. titip rollback ke VM            ukurannya diperiksa (bukan hanya exit code)
+3. stop + rm container             container berhenti masih memegang image
+4. docker rmi image lama           ~970 MB → ~2.2 GB bebas
+5. streaming image baru            docker save | gzip | ssh 'gunzip | docker load'
+6. up -d, tunggu healthy           poll 45×10 detik
+```
+
+Aturan yang tidak boleh dilanggar:
+
+| Jangan | Lakukan |
+|---|---|
+| `docker rmi -f` selagi container ada | `docker rm <container>` dulu, baru `docker rmi` |
+| `docker system prune -a --volumes` | `docker image prune -f` saja — `--volumes` bisa hapus data |
+| `--no-deploy` saat disk kurang | skrip menolak dengan benar |
+
+### 4.4 Rollback
+
+| Lapis | Sumber | Kapan dipakai |
+|---|---|---|
+| 1 | `docker-compose.yml.bak-*` | compose berubah, image masih ada |
+| 2 | `.rollback-image.tar.gz` di VM | `docker rmi` sudah terjadi |
+| 3 | rollback tar di WSL | jaring terakhir |
+
+---
+
+## 5. Standarisasi Server & Publikasi Kode
+
+### 5.1 Perbandingan
+
+| Aspek | Sebelum | Sesudah |
+|---|---|---|
+| Direktori proyek VM | `/home/<USER>/kimai` | `/opt/kimai` |
+| Label compose `working_dir` | `/home/<USER>/kimai` | `/opt/kimai` |
+| UID volume `mysql-data` | `999:999` | `999:999` (utuh) |
+| UID volume `kimai-data` | `33:33` | `33:33` (utuh) |
+| Crontab backup | `/home/<USER>/kimai/backup.sh` | `/opt/kimai/backup.sh` |
+| Crontab invoice | `cd /home/<USER>/kimai` | `cd /opt/kimai` |
+| `backup.sh` | `cd /home/<USER>/kimai` | `cd /opt/kimai` |
+| Target SSH di repo | tertulis di `rebuild.sh` (host alias `<HOST_VM>`) | `.deploy.env` (git-ignored) |
+| Info internal di docs | IP & hostname asli | placeholder `<...>` |
+| Visibilitas repo | private | **public** |
+
+### 5.2 Prosedur pindah direktori
+
+```bash
+docker compose down                 # TANPA -v: volume tidak disentuh
+sudo mv /home/<USER>/kimai /opt/kimai
+
+# chown selektif — JANGAN -R ke dua volume
+sudo chown <USER>:<USER> /opt/kimai
+sudo chown <USER>:<USER> /opt/kimai/docker-compose.yml /opt/kimai/.env \
+     /opt/kimai/backup.sh /opt/kimai/backup.log /opt/kimai/cron.log
+sudo chown <USER>:<USER> /opt/kimai/docker-compose.yml.bak-*
+
+cd /opt/kimai && docker compose up -d
+```
+
+> [!CAUTION]
+> Jangan pernah `sudo chown -R <USER>:<USER> /opt/kimai`.
+>
+> | Direktori | Pemilik | Kalau di-`chown -R` |
+> |---|---|---|
+> | `mysql-data` | `999:999` | MariaDB gagal start |
+> | `kimai-data` | `33:33` | Apache tidak bisa tulis `var/data` |
+>
+> `mv` dalam satu filesystem mempertahankan UID/GID. Cukup `chown` file top-level milik
+> `<USER>`; volume dibiarkan.
+
+Referensi lain yang ikut menunjuk path lama dan sudah diperbaiki: `crontab -l` (2 baris) dan
+`backup.sh` baris `cd`. Tanpa itu backup 02:15 dan invoice per jam gagal diam-diam.
+
+### 5.3 Isolasi target deploy
+
+> [!TIP]
+> `rebuild.sh` **tidak** menyimpan host VM di repo. Ia membaca dari `.deploy.env`
+> (file lokal, masuk `.gitignore`, `chmod 600`) atau dari variabel environment:
+>
+> ```bash
+> # .deploy.env — dibuat manual di mesin yang punya akses SSH ke VM
+> VM_HOST=<HOST_VM>
+> REMOTE_DIR=/opt/kimai
+> ```
+>
+> Environment menang atas file:
+> `VM_HOST=<host> ./rebuild.sh <versi>`. Tanpa keduanya, preflight berhenti dengan
+> pesan jelas; `--build-only` tetap jalan.
+
+### 5.4 Sanitasi sebelum publik
+
+| Data | Sebelum | Sesudah |
+|---|---|---|
+| IP LAN VM | IP asli tertulis di dokumen | placeholder `<IP_VM_KANTOR>` |
+| IP Tailscale | IP asli tertulis di dokumen | placeholder `<IP_TAILSCALE>` |
+| Hostname SSH | hostname asli tertulis di `rebuild.sh` | placeholder `<HOST_VM>`, nilai asli di `.deploy.env` |
+| Username lokal | username asli tertulis di dokumen | placeholder `<USER>` |
+| Nama user kedua | username asli | placeholder `<USER2>` |
+| Riwayat commit | 10 commit berisi detail internal | 1 commit squash bersih |
+| Dangling commit di GitHub | masih bisa diakses via SHA | repo dihapus & dibuat ulang |
+
+---
+
+## 6. Ringkasan File yang Diubah
+
+| File | Perubahan | Area |
+|---|---|---|
+| `src/Utils/Duration.php` | `%h:%m:%s`, padding jam + detik | 1 |
+| `assets/js/plugins/KimaiDateUtils.js` | output `HH:MM:SS`, `Math.floor` float Luxon | 1 |
+| `assets/js/plugins/KimaiActiveRecords.js` | tick `1000 ms` | 1 |
+| `assets/js/forms/KimaiDurationForm.js` | input/parse durasi `HH:MM:SS` | 1 |
+| `assets/js/forms/KimaiTimesheetForm.js` | ticker realtime mode buat + stop + parser detik | 1, 2 |
+| `src/Form/Type/TimePickerType.php` | opsi `with_seconds`, attr `step="1"` | 2 |
+| `src/Utils/FormFormatConverter.php` | token `ss`, `PATTERN_SECONDS` | 2 |
+| `src/Form/TimesheetEditForm.php` | `begin_time` pakai detik | 2 |
+| `public/build/app.ba80b50e.js` | bundle hasil Encore + SRI otomatis | 3 |
+| `rebuild.sh` | otomasi build/kirim/deploy/rollback | 4 |
+| `docs/**` | panduan, changelog, dokumen ini | 5 |
+| `.gitignore` | `.deploy.env` | 5 |
+
+---
+
+## 7. Menyisipkan Screenshot (Opsional)
+
+Kalau ingin menambahkan tangkapan layar sebelum/sesudah di dokumen ini:
+
+1. Buat folder `docs/img/`.
+2. Simpan file dengan nama jelas, misalnya:
+
+   ```text
+   docs/img/timer-before-hhmm.png
+   docs/img/timer-after-hhmmss.png
+   docs/img/modal-create-before.png
+   docs/img/modal-create-after.png
+   ```
+
+3. Sisipkan di bagian terkait:
+
+   ```markdown
+   | Before | After |
+   |---|---|
+   | ![Timer sebelum](img/timer-before-hhmm.png) | ![Timer sesudah](img/timer-after-hhmmss.png) |
+   ```
+
+> [!NOTE]
+> Screenshot bersifat opsional — semua perbandingan di dokumen ini sudah dibuktikan lewat
+> output teks dan hasil uji. Kalau screenshot diambil dari environment kantor, blur dulu
+> bagian yang memuat IP/hostname/nama user sebelum di-commit.
+
+---
+
+*Dokumen ini menggambarkan kondisi per 16 Desember 2026. Untuk langkah operasional detail,
+lihat [`PANDUAN-FINAL-KIMAI.md`](PANDUAN-FINAL-KIMAI.md); untuk kronologi temuan teknis,
+lihat [`CHANGELOG-2026-12-15.md`](CHANGELOG-2026-12-15.md).*

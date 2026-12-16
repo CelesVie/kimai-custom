@@ -463,6 +463,7 @@ Kalau durasi tampil `12:34` (tanpa detik), yang salah biasanya salah satu dari d
 ~/kimai-src
 ├── rebuild.sh                    ← otomatisasi update (executable, di-track)
 ├── docs/
+│   ├── BEFORE-VS-AFTER.md        ← perbandingan sebelum vs sesudah
 │   ├── CHANGELOG-2026-12-15.md   ← log pekerjaan
 │   └── PANDUAN-FINAL-KIMAI.md    ← dokumen ini
 ├── Dockerfile                    ← upstream, tidak dimodifikasi
@@ -890,6 +891,8 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8001/
 
 ### 8.3 Dokumen terkait
 
+- [`docs/BEFORE-VS-AFTER.md`](BEFORE-VS-AFTER.md) — perbandingan ringkas **sebelum vs sesudah**
+  untuk 5 area: format durasi, modal `+ Buat`, deployment & SRI, alur update, standarisasi server
 - [`docs/CHANGELOG-2026-12-15.md`](CHANGELOG-2026-12-15.md) — log kronologis pekerjaan,
   termasuk semua jebakan dan cara masing-masing ditemukan
 - `CHANGELOG.md` — changelog resmi Kimai upstream (tidak dimodifikasi)
