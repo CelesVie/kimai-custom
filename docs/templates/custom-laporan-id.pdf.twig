@@ -1,0 +1,286 @@
+{#
+    Template laporan rekap waktu kerja kustom Kimai 2.74 (renderer PDF, mPDF).
+    Ganti semua placeholder ber-tanda kurung siku, misalnya [NAMA PERUSAHAAN],
+    dengan data perusahaan Anda sebelum dipakai di production.
+#}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <title>Laporan Rekap Waktu Kerja</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            font-size: 9pt;
+            color: #111827;
+            margin: 0;
+            padding: 0;
+        }
+        p {
+            margin: 0 0 4px 0;
+        }
+        h1 {
+            font-size: 17pt;
+            color: #1e3a5f;
+            margin: 0 0 2px 0;
+            letter-spacing: 0.5px;
+        }
+        .subtitle {
+            font-size: 9pt;
+            color: #6b7280;
+            margin-bottom: 10px;
+        }
+        .company-bar {
+            border-bottom: 1.5px solid #1e3a5f;
+            padding-bottom: 7px;
+            margin-bottom: 12px;
+        }
+        .company-name {
+            font-size: 12.5pt;
+            font-weight: bold;
+            color: #1e3a5f;
+        }
+        .company-meta {
+            font-size: 8pt;
+            color: #6b7280;
+            margin-top: 2px;
+        }
+        table.meta {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 12px;
+        }
+        table.meta td {
+            padding: 2px 0;
+            vertical-align: top;
+            font-size: 9pt;
+        }
+        table.meta td.label {
+            width: 20%;
+            color: #6b7280;
+        }
+        table.meta td.value {
+            width: 30%;
+            font-weight: bold;
+        }
+        table.summary {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 14px;
+        }
+        table.summary td {
+            width: 50%;
+            border: 1px solid #cbd5e1;
+            background-color: #f8fafc;
+            padding: 8px 10px;
+            vertical-align: top;
+        }
+        .summary-label {
+            font-size: 7.5pt;
+            color: #6b7280;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .summary-value {
+            font-size: 15pt;
+            font-weight: bold;
+            color: #1e3a5f;
+            margin-top: 2px;
+        }
+        table.items {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 8.2pt;
+        }
+        table.items thead th {
+            background-color: #1e3a5f;
+            color: #ffffff;
+            font-weight: bold;
+            font-size: 8pt;
+            text-align: left;
+            padding: 6px 5px;
+            border: 0.2mm solid #1e3a5f;
+        }
+        table.items td {
+            padding: 5px 5px;
+            border: 0.2mm solid #cbd5e1;
+            vertical-align: top;
+        }
+        table.items tr:nth-child(even) td {
+            background-color: #f9fafb;
+        }
+        table.items td.center {
+            text-align: center;
+            white-space: nowrap;
+        }
+        table.items td.right {
+            text-align: right;
+            white-space: nowrap;
+        }
+        table.items td.nowrap {
+            white-space: nowrap;
+        }
+        table.items tr.total-row td {
+            background-color: #e5e7eb;
+            font-weight: bold;
+            border-top: 0.4mm solid #1e3a5f;
+            border-bottom: 0.4mm solid #1e3a5f;
+            color: #111827;
+        }
+        .muted {
+            color: #6b7280;
+            font-size: 7.5pt;
+        }
+        .footer-note {
+            margin-top: 14px;
+            font-size: 7.5pt;
+            color: #9ca3af;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+<!--mpdf
+<htmlpagefooter name="reportFooter">
+<table width="100%" style="border-top: 0.2mm solid #9ca3af; font-size: 7.5pt; color: #6b7280;">
+    <tr>
+        <td align="left">[NAMA PERUSAHAAN] &ndash; Laporan Rekap Waktu Kerja</td>
+        <td align="right">Halaman {PAGENO} dari {nb}</td>
+    </tr>
+</table>
+</htmlpagefooter>
+<sethtmlpagefooter name="reportFooter" value="on" />
+mpdf-->
+
+<div class="company-bar">
+    <div class="company-name">[NAMA PERUSAHAAN]</div>
+    <div class="company-meta">[ALAMAT PERUSAHAAN] &middot; [KONTAK / EMAIL] &middot; NPWP: [NPWP]</div>
+</div>
+
+{% set totalDuration = 0 %}
+{% for entry in entries %}
+    {% set totalDuration = totalDuration + entry.duration %}
+{% endfor %}
+
+<h1>LAPORAN REKAP WAKTU KERJA</h1>
+<div class="subtitle">Rekap detail aktivitas dan durasi kerja</div>
+
+<table class="meta">
+    <tr>
+        <td class="label">Periode</td>
+        <td class="value">{{ query.begin|date_format('d/m/Y') }} &ndash; {{ query.end|date_format('d/m/Y') }}</td>
+        <td class="label">Jumlah Sesi</td>
+        <td class="value">{{ entries|length }} sesi</td>
+    </tr>
+    <tr>
+        <td class="label">Karyawan / Pengguna</td>
+        <td class="value">
+            {% if query.user is not null %}
+                {{ query.user.displayName }}
+            {% elseif query.users is not empty %}
+                {% for user in query.users %}{{ user.displayName }}{% if not loop.last %}, {% endif %}{% endfor %}
+            {% else %}
+                Semua Pengguna
+            {% endif %}
+        </td>
+        <td class="label">Proyek</td>
+        <td class="value">
+            {% if query.projects is not empty %}
+                {% for project in query.projects %}{{ project.name }}{% if not loop.last %}, {% endif %}{% endfor %}
+            {% else %}
+                Semua Proyek
+            {% endif %}
+        </td>
+    </tr>
+    <tr>
+        <td class="label">Klien</td>
+        <td class="value">
+            {% if query.customers is not empty %}
+                {% for customer in query.customers %}{{ customer.name }}{% if not loop.last %}, {% endif %}{% endfor %}
+            {% else %}
+                Semua Klien
+            {% endif %}
+        </td>
+        <td class="label">Total Durasi</td>
+        <td class="value">{{ totalDuration|duration }}</td>
+    </tr>
+</table>
+
+<table class="summary">
+    <tr>
+        <td>
+            <div class="summary-label">Total Jam Kerja</div>
+            <div class="summary-value">{{ totalDuration|duration }}</div>
+        </td>
+        <td>
+            <div class="summary-label">Jumlah Sesi Tercatat</div>
+            <div class="summary-value">{{ entries|length }}</div>
+        </td>
+    </tr>
+</table>
+
+<table class="items">
+    <thead>
+        <tr>
+            <th style="width: 4%;">No</th>
+            <th style="width: 10%;">Tanggal</th>
+            <th style="width: 14%;">Jam Mulai &ndash; Selesai</th>
+            <th style="width: 15%;">Proyek</th>
+            <th style="width: 12%;">Aktivitas</th>
+            <th>Catatan / Deskripsi</th>
+            <th style="width: 10%;">Durasi</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for entry in entries %}
+            <tr>
+                <td class="center">{{ loop.index }}</td>
+                <td class="nowrap">{{ entry.begin|date_format('d/m/Y') }}</td>
+                <td class="nowrap">
+                    {{ entry.begin|date_format('H:i') }}
+                    {% if entry.end is not null %}
+                        &ndash; {{ entry.end|date_format('H:i') }}
+                    {% else %}
+                        &ndash; berjalan
+                    {% endif %}
+                </td>
+                <td>
+                    {% if entry.project is not null %}
+                        {{ entry.project.name }}
+                        {% if entry.project.customer is not null %}
+                            <br><span class="muted">{{ entry.project.customer.name }}</span>
+                        {% endif %}
+                    {% else %}
+                        -
+                    {% endif %}
+                </td>
+                <td>
+                    {% if entry.activity is not null %}
+                        {{ entry.activity.name }}
+                    {% else %}
+                        -
+                    {% endif %}
+                </td>
+                <td>
+                    {% if entry.description is not empty %}
+                        {{ entry.description|nl2br }}
+                    {% else %}
+                        -
+                    {% endif %}
+                </td>
+                <td class="right">{{ entry.duration|duration }}</td>
+            </tr>
+        {% endfor %}
+        <tr class="total-row">
+            <td colspan="6" class="right">TOTAL AKHIR</td>
+            <td class="right">{{ totalDuration|duration }}</td>
+        </tr>
+    </tbody>
+</table>
+
+<div class="footer-note">
+    Laporan ini dihasilkan otomatis oleh Kimai. Durasi ditampilkan dalam format HH:MM:SS.
+</div>
+
+</body>
+</html>
