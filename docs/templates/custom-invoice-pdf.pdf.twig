@@ -128,6 +128,12 @@
             text-align: right;
             white-space: nowrap;
         }
+        .items td.money {
+            white-space: nowrap;
+            padding-left: 3px;
+            padding-right: 3px;
+            font-size: 7.5pt;
+        }
         .items th.center,
         .items td.center {
             text-align: center;
@@ -305,12 +311,12 @@ mpdf-->
 <table class="items">
     <thead>
         <tr>
-            <th style="width: 12%;">TANGGAL</th>
-            <th style="width: 23%;">PROYEK / AKTIVITAS</th>
+            <th style="width: 11%;">TANGGAL</th>
+            <th style="width: 18%;">PROYEK / AKTIVITAS</th>
             <th>DESKRIPSI TUGAS</th>
-            <th class="center" style="width: 11%;">DURASI</th>
-            <th class="right" style="width: 13%;">TARIF</th>
-            <th class="right" style="width: 14%;">SUBTOTAL</th>
+            <th class="center" style="width: 10%;">DURASI</th>
+            <th class="right" style="width: 18%;">TARIF</th>
+            <th class="right" style="width: 20%;">SUBTOTAL</th>
         </tr>
     </thead>
     <tbody>
@@ -331,8 +337,8 @@ mpdf-->
                     {% endif %}
                 </td>
                 <td class="center">{{ item['entry.duration']|duration }}</td>
-                <td class="right">{{ item['entry.rate'] }}</td>
-                <td class="right">{{ item['entry.total'] }}</td>
+                <td class="right money">{{ item['entry.rate'] }}</td>
+                <td class="right money">{{ item['entry.total'] }}</td>
             </tr>
         {% endfor %}
     </tbody>
