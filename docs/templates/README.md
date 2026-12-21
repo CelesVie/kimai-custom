@@ -1,8 +1,10 @@
 # Template Kustom Kimai (Invoice & Laporan Export)
 
-Folder ini berisi salinan template Twig yang sudah disanitasi. Semua data perusahaan
-memakai placeholder generik dan **tidak** boleh diisi dengan data internal di repo publik.
-Untuk production, edit placeholder langsung di salinan yang terpasang di VM.
+Folder ini berisi salinan template Twig yang sudah disanitasi. Template invoice
+PDF/HTML **tidak** lagi memuat data perusahaan hardcoded: kop, NPWP, kontak, dan
+instruksi pembayaran dibaca dinamis dari field Invoice Template Kimai di Web UI.
+Jangan pernah menaruh data internal/PII di repo publik; untuk template Export PDF yang
+memang belum punya variabel perusahaan, isi placeholder hanya di salinan VM.
 
 ## Daftar File
 
@@ -26,20 +28,53 @@ Untuk production, edit placeholder langsung di salinan yang terpasang di VM.
 > 21 karakter sehingga ditolak database (`Data too long for column 'renderer'`);
 > karena itu file PDF memakai nama `custom-invoice-pdf.pdf.twig` (ID 18 karakter).
 
-## Placeholder yang Harus Diganti
+## Data Perusahaan dari Web UI (Invoice Templates)
 
-Cari dan ganti semua teks ber-tanda kurung siku berikut:
+Template invoice (`custom-invoice-pdf.pdf.twig` dan `custom-invoice-id.html.twig`)
+membaca variabel Twig Kimai yang terverifikasi di `src/Invoice/Hydrator/`
+(`InvoiceModelDefaultHydrator` / `InvoiceModelCustomerHydrator`):
 
-- Kop perusahaan: `[NAMA PERUSAHAAN]`, `[ALAMAT PERUSAHAAN]`, `[KONTAK / EMAIL]`, `[NPWP]`
-- Instruksi pembayaran invoice: `[NAMA BANK]`, `[NO. REKENING]`, `[ATAS NAMA]`
-- Area tanda tangan invoice: `[NAMA PENANGGUNG JAWAB]`, `[NAMA PENERIMA]`
+| Variabel Twig | Field di Web UI | Tampil sebagai |
+| --- | --- | --- |
+| `invoice['template.company']` | **Penerbit faktur** (Customer terpilih) → **Nama perusahaan** | Kop, footer PDF, tanda tangan |
+| `invoice['template.address']` | Customer penerbit → **Alamat** (line 1–3, kode pos, kota, negara) | Kop multi-baris (`nl2br`) |
+| `invoice['template.vat_id']` | Customer penerbit → **NPWP** | Baris `NPWP:` (disembunyikan jika kosong) |
+| `invoice['template.contact']` | Template → **Kontak** | Kop + ringkasan total |
+| `invoice['template.payment_details']` | Template → **Akun bank** | Blok **Instruksi Pembayaran** (`nl2br`) |
+| `invoice['template.payment_terms']` | Template → **Syarat pembayaran** | Catatan pembayaran (`md2html`) |
+
+Langkah mengisi (tanpa edit file `.twig`):
+
+1. Buka **Customers → Edit** pada Customer yang dipilih sebagai **Penerbit faktur**
+   (idealnya Customer khusus penerbit, bukan Customer klien). Isi **Nama perusahaan**,
+   **NPWP**, dan **Alamat**.
+2. Buka **Invoices → Templates → Edit** template yang dipakai (`custom-invoice-pdf` /
+   `custom-invoice-id`). Isi **Kontak**, **Akun bank** (nama bank, nomor rekening, atas
+   nama — boleh multi-baris), dan **Syarat pembayaran**.
+3. Simpan. Pratinjau HTML atau unduh PDF langsung memakai data baru; kolom yang kosong
+   disembunyikan (tidak menampilkan teks placeholder).
+
+Catatan: pada Kimai 2.74, `company`/`address`/`vat_id` adalah field legacy (deprecated
+sejak 2.45) dan tidak ada di form **Invoices → Templates**; nilainya diambil dari
+Customer **Penerbit faktur** (`sending_company`). Nama penanggung jawab di kolom
+"Hormat kami" tidak punya variabel khusus → template memakai garis tanda tangan kosong;
+kolom "Disetujui oleh" memakai `customer.contact` bila ada, fallback garis kosong.
+
+## Template Export PDF (Manual)
+
+`custom-laporan-id.pdf.twig` dirender oleh `src/Export/Base/PDFRenderer.php` yang hanya
+mengirim konteks `entries`, `query`, `summaries`, `budgets`, `decimal`, `pdfContext`.
+Tidak ada variabel perusahaan/template di konteks tersebut, jadi kop laporan harus diisi
+manual di salinan VM. Ganti placeholder generik berikut di file VM (jangan di repo):
+`[NAMA PERUSAHAAN]`, `[ALAMAT PERUSAHAAN]`, `[KONTAK / EMAIL]`, `[NPWP]`.
 
 Semua data transaksi (nomor invoice, tanggal, klien, daftar pekerjaan, durasi `HH:MM:SS`,
 tarif, subtotal, pajak, total) diambil otomatis dari variabel Twig Kimai.
 
 ## Cara Kustomisasi Kop dan Logo
 
-1. Ganti placeholder kop di template dengan nama, alamat, email, dan NPWP perusahaan.
+1. Untuk invoice: isi data perusahaan lewat Web UI seperti di atas (tidak perlu edit
+   template). Untuk laporan export: ganti placeholder kop di salinan VM.
 2. Untuk logo: tambahkan `<img>` di dalam sel pertama tabel `.header`
    (template invoice) atau `.company-bar` (template laporan), misalnya:
 
@@ -49,7 +84,7 @@ tarif, subtotal, pajak, total) diambil otomatis dari variabel Twig Kimai.
 
    Data URI paling aman karena tidak bergantung pada path file di server dan tetap
    terbaca oleh mPDF.
-3. Simpan ulang file, lalu bersihkan cache Twig di container:
+3. Jika file `.twig` diubah, simpan ulang lalu bersihkan cache Twig di container:
 
    ```bash
    ssh <USER>@<HOST_VM> 'docker exec -u 33:33 kimai-app php /opt/kimai/bin/console cache:clear --env=prod'

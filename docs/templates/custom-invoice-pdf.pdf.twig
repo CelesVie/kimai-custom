@@ -1,9 +1,15 @@
 {#
     Template invoice kustom Kimai 2.74 - renderer PDF (mPDF), unduh PDF langsung.
     Salinan dari custom-invoice-id.html.twig dengan CSS yang disesuaikan untuk mPDF.
-    Ganti semua placeholder ber-tanda kurung siku, misalnya [NAMA PERUSAHAAN],
-    dengan data perusahaan Anda sebelum dipakai di production.
+    Data perusahaan dibaca dinamis dari field Invoice Template Kimai
+    (company, address, contact, vat_id, payment_details, payment_terms).
 #}
+{% set _company = invoice['template.company']|default('') %}
+{% set _address = invoice['template.address']|default('') %}
+{% set _contact = invoice['template.contact']|default('') %}
+{% set _vat = invoice['template.vat_id']|default('') %}
+{% set _payment = invoice['template.payment_details']|default('') %}
+{% set _terms = invoice['template.payment_terms']|default('') %}
 {% set _opt = pdfContext.setOption('margin_top', 14) %}
 {% set _opt = pdfContext.setOption('margin_bottom', 16) %}
 {% set _opt = pdfContext.setOption('margin_left', 12) %}
@@ -249,7 +255,7 @@
 <htmlpagefooter name="invoiceFooter">
 <table style="border-top: 0.2mm solid #cbd5e1; font-size: 7.5pt; color: #6b7280;">
     <tr>
-        <td align="left">Invoice {{ invoice['invoice.number'] }} &ndash; [NAMA PERUSAHAAN]</td>
+        <td align="left">Invoice {{ invoice['invoice.number'] }}{% if _company is not empty %} &ndash; {{ _company }}{% endif %}</td>
         <td align="right">Halaman {PAGENO} dari {nb}</td>
     </tr>
 </table>
@@ -260,12 +266,16 @@ mpdf-->
 <table class="header">
     <tr>
         <td style="width: 58%;">
-            <div class="company-name">[NAMA PERUSAHAAN]</div>
+            <div class="company-name">{{ _company }}</div>
+            {% if _address is not empty or _contact is not empty or _vat is not empty %}
             <div class="company-meta">
-                [ALAMAT PERUSAHAAN]<br>
-                [KONTAK / EMAIL]<br>
-                NPWP: [NPWP]
+                {% if _address is not empty %}{{ _address|nl2br }}{% endif %}
+                {% if _address is not empty and (_contact is not empty or _vat is not empty) %}<br>{% endif %}
+                {% if _contact is not empty %}{{ _contact|nl2br }}{% endif %}
+                {% if _contact is not empty and _vat is not empty %}<br>{% endif %}
+                {% if _vat is not empty %}NPWP: {{ _vat }}{% endif %}
             </div>
+            {% endif %}
         </td>
         <td class="doc-title" style="width: 42%;">
             <h1>INVOICE</h1>
@@ -374,42 +384,38 @@ mpdf-->
     </tr>
 </table>
 
+{% if _payment is not empty or _terms is not empty %}
 <div class="payment">
     <div class="payment-title">INSTRUKSI PEMBAYARAN</div>
+    {% if _payment is not empty %}
     <table>
         <tr>
-            <td class="label">Nama Bank</td>
-            <td class="value">[NAMA BANK]</td>
-        </tr>
-        <tr>
-            <td class="label">No. Rekening</td>
-            <td class="value">[NO. REKENING]</td>
-        </tr>
-        <tr>
-            <td class="label">Atas Nama</td>
-            <td class="value">[ATAS NAMA]</td>
+            <td class="label">Bank / Rekening</td>
+            <td class="value">{{ _payment|nl2br }}</td>
         </tr>
     </table>
-    {% if invoice['template.payment_terms'] is not empty %}
+    {% endif %}
+    {% if _terms is not empty %}
         <div class="payment-terms">
-            {{ invoice['template.payment_terms']|md2html }}
+            {{ _terms|md2html }}
         </div>
     {% endif %}
 </div>
+{% endif %}
 
 <table class="signatures">
     <tr>
         <td>
             <div class="sig-role">Hormat kami,</div>
-            <div class="sig-company">[NAMA PERUSAHAAN]</div>
+            <div class="sig-company">{{ _company }}</div>
             <div class="sig-space"></div>
-            <div class="sig-line">[NAMA PENANGGUNG JAWAB]</div>
+            <div class="sig-line">___________________</div>
         </td>
         <td>
             <div class="sig-role">Disetujui oleh,</div>
             <div class="sig-company">{{ invoice['customer.company']|default(invoice['customer.name']) }}</div>
             <div class="sig-space"></div>
-            <div class="sig-line">[NAMA PENERIMA]</div>
+            <div class="sig-line">{% if invoice['customer.contact'] is not empty %}{{ invoice['customer.contact'] }}{% else %}___________________{% endif %}</div>
         </td>
     </tr>
 </table>

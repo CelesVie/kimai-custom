@@ -902,7 +902,8 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8001/
 - [`docs/KIMAI-BOT.md`](KIMAI-BOT.md) — panduan bot Telegram `kimai-bot`: arsitektur,
   menu dinamis, perintah, dan catatan deployment
 - [`docs/templates/README.md`](templates/README.md) — template Twig kustom (renderer,
-  placeholder, VAT, fallback deskripsi) + catatan pemakaian Budget/Hourly quota/Rates
+  data perusahaan via Invoice Templates Web UI, export manual, VAT, fallback deskripsi)
+  + catatan pemakaian Budget/Hourly quota/Rates
 - `CHANGELOG.md` — changelog resmi Kimai upstream (tidak dimodifikasi)
 
 ---
