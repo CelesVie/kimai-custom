@@ -104,3 +104,58 @@ Untuk invoice: pilih renderer `custom-invoice-id` (HTML/Print) atau `custom-invo
 (PDF langsung) pada **Admin -> Invoice templates**, lalu cek menu **Invoices** ->
 preview/print atau unduh. Catatan: pada CLI, `--template` bisa tertimpa oleh invoice
 template default milik customer bila sudah diset.
+
+## Perilaku Template
+
+- **Label pajak `VAT`:** `invoice.tax_rows[*].name` dari inti Kimai berisi `vat`
+  huruf kecil. Template menampilkan `{{ taxRow['name']|upper }}` sehingga tercetak
+  `VAT (11%)`, bukan `vat (11%)`. Format dilakukan di template, bukan di core.
+- **Deskripsi kosong:**
+  - Invoice PDF (`custom-invoice-pdf`) dan HTML (`custom-invoice-id`) memakai
+    fallback `entry.description_safe` → nama aktivitas (lalu nama project).
+  - Report PDF (`custom-laporan-id`) menampilkan `-` karena Activity punya kolom
+    sendiri; deskripsi kosong tidak diisi ulang.
+
+## Catatan Pemakaian Sehari-hari
+
+### Budget vs Hourly quota vs Rates
+
+| Fitur | Arti | Satuan |
+| --- | --- | --- |
+| `Budget` | Pagu uang untuk customer/project/activity | mata uang (mis. Rp) |
+| `Hourly quota` | Kuota jam, mis. 8 jam/hari atau 40 jam/minggu | `00:00:00` |
+| `Rates` | Tarif per jam atau tarif fixed | uang per jam / uang tetap |
+
+Urutan prioritas `Rates`: **Activity → Project → Customer** (yang lebih spesifik menang).
+
+### Rates tidak retroaktif
+
+Tarif dihitung saat timesheet disimpan. Jika entri terlanjur tersimpan dengan
+`hourly_rate = 0`, **re-save biasa tidak menghitung ulang** — `RateService` menganggap
+`0` sebagai nilai eksplisit. Atur `Rates` sebelum mulai mencatat waktu, atau picu
+hitung ulang lewat API:
+
+```http
+PATCH /api/timesheets/{id}
+Content-Type: application/json
+
+{"hourlyRate": null}
+```
+
+Payload `null` membuat Kimai mengambil tarif dari tabel Rates yang cocok. Uji satu
+entri dulu, lalu sisanya.
+
+### Pratinjau PDF
+
+Di Kimai 2.74.0, pratinjau PDF sudah mengirim `Content-Disposition: inline`
+(`PdfRenderer` mengimplementasikan `DispositionInlineInterface`). Kalau browser tetap
+langsung mengunduh PDF, itu pengaturan browser (opsi "open in browser" vs "download")
+— bukan bug server. Alternatif untuk pratinjau langsung di browser: pakai template
+HTML `custom-invoice-id`.
+
+### Export CSV/XLSX dan laporan `HH:MM:SS`
+
+Export bawaan Kimai memakai format durasi `H:MM` (CSV) / `[hh]:mm` (XLSX), tanpa
+detik. Untuk laporan dengan detik (`HH:MM:SS`) dan kolom terpisah Activity, gunakan
+template Export PDF `custom-laporan-id`.
+

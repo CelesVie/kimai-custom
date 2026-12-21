@@ -493,7 +493,9 @@ Riwayat publik disederhanakan menjadi **satu commit** di atas tag `2.74.0` (squa
 | `assets/js/forms/KimaiTimesheetForm.js` | ticker realtime mode buat + stop listeners + cleanup |
 | `public/build/**` | hasil Encore (`app.ba80b50e.js`) + SRI otomatis |
 | `rebuild.sh` | otomatisasi build/kirim/deploy, target dari `.deploy.env` |
-| `docs/**` | panduan final + changelog |
+| `docs/` | panduan final + changelog |
+| `docs/templates/` | salinan template Twig tersanitasi + panduan operasional template |
+| `docs/KIMAI-BOT.md` | panduan bot Telegram `kimai-bot` (source tidak ikut repo) |
 
 ---
 
@@ -897,6 +899,10 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8001/
   untuk 5 area: format durasi, modal `+ Buat`, deployment & SRI, alur update, standarisasi server
 - [`docs/CHANGELOG-2026-12-15.md`](CHANGELOG-2026-12-15.md) — log kronologis pekerjaan,
   termasuk semua jebakan dan cara masing-masing ditemukan
+- [`docs/KIMAI-BOT.md`](KIMAI-BOT.md) — panduan bot Telegram `kimai-bot`: arsitektur,
+  menu dinamis, perintah, dan catatan deployment
+- [`docs/templates/README.md`](templates/README.md) — template Twig kustom (renderer,
+  placeholder, VAT, fallback deskripsi) + catatan pemakaian Budget/Hourly quota/Rates
 - `CHANGELOG.md` — changelog resmi Kimai upstream (tidak dimodifikasi)
 
 ---

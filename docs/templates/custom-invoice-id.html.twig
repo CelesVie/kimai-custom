@@ -412,7 +412,7 @@
                     {% for taxRow in invoice['invoice.tax_rows'] %}
                         {% if taxRow['show'] %}
                             <tr>
-                                <td class="label">{{ taxRow['name'] }} ({{ taxRow['rate'] }}%)</td>
+                                <td class="label">{{ taxRow['name']|upper }} ({{ taxRow['rate'] }}%)</td>
                                 <td class="value">{{ taxRow['amount']|money(taxRow['currency']) }}</td>
                             </tr>
                         {% endif %}
