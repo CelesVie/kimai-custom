@@ -24,10 +24,11 @@ Docker terpisah di samping container Kimai dan berbicara ke Kimai lewat JSON API
 | `.env` | Rahasia & konfigurasi (tidak ikut repo) |
 | `Dockerfile` + `docker-compose.yml` | Menjalankan bot sebagai container yang restart otomatis |
 | `requirements.txt` | `pyTelegramBotAPI`, `requests`, `python-dotenv` |
-| `docs/examples/kimai-bot/` | Contoh deployment generik (Dockerfile, requirements, compose, `.env.example`) tanpa nilai rahasia |
+| `docs/examples/kimai-bot/` | Source `bot.py` + contoh deployment generik (Dockerfile, requirements, compose, `.env.example`) tanpa nilai rahasia |
 
-> Source `bot.py` belum disertakan di repo publik ini. Contoh deployment dan nama variabel
-> tersedia di `docs/examples/kimai-bot/`; isi nilai sebenarnya hanya di mesin deployment.
+> Source `bot.py` tersedia di `docs/examples/kimai-bot/bot.py`. File ini hanya membaca
+> konfigurasi dari environment; isi nilai sebenarnya (`.env`) hanya di mesin deployment
+> dan tidak ikut repo.
 
 ### Variabel Lingkungan
 
@@ -122,9 +123,11 @@ supaya tidak spam. Tombol pengingat: `⏹️ Stop Sekarang` dan `⏱️ Cek Stat
 
 ## Deployment
 
-Contoh file generik ada di [`docs/examples/kimai-bot/`](examples/kimai-bot/). Salin
-contoh tersebut ke direktori deployment (jangan salin `.env` ke repo), lalu isi `.env`
-dengan nilai sebenarnya di mesin produksi.
+Source `bot.py` dan contoh file generik ada di [`docs/examples/kimai-bot/`](examples/kimai-bot/).
+Salin `bot.py`, `Dockerfile`, `requirements.txt`, dan `docker-compose.example.yml` ke
+direktori deployment, buat `.env` dari `.env.example` (jangan salin `.env` ke repo), lalu
+isi nilai sebenarnya di mesin produksi. Pastikan nama env var & dependensi cocok dengan
+`requirements.txt`.
 
 Bot berbicara ke REST API Kimai. Pada contoh compose, `network_mode: host` dipakai agar
 `KIMAI_URL` dapat menunjuk alamat internal yang tidak diekspos ke publik; alternatifnya

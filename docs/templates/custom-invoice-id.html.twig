@@ -461,13 +461,13 @@
                 <div class="sig-role">Hormat kami,</div>
                 <div class="sig-company">{{ _company }}</div>
                 <div class="sig-space"></div>
-                <div class="sig-line">___________________</div>
+                <div class="sig-line">&nbsp;</div>
             </td>
             <td>
                 <div class="sig-role">Disetujui oleh,</div>
                 <div class="sig-company">{{ invoice['customer.company']|default(invoice['customer.name']) }}</div>
                 <div class="sig-space"></div>
-                <div class="sig-line">{% if invoice['customer.contact'] is not empty %}{{ invoice['customer.contact'] }}{% else %}___________________{% endif %}</div>
+                <div class="sig-line">{% if invoice['customer.contact'] is not empty %}{{ invoice['customer.contact'] }}{% else %}&nbsp;{% endif %}</div>
             </td>
         </tr>
     </table>

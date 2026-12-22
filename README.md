@@ -20,7 +20,8 @@ berlapis. Semua data produksi serta konfigurasi rahasia disimpan di luar repo.
 - Export/invoice kustom: PDF & HTML dengan data perusahaan dinamis dari Web UI Kimai,
   serta laporan Export PDF dengan durasi `HH:MM:SS`.
 - Bot Telegram `kimai-bot` untuk `/menu`, `/status`, `/rekap`, `/mulai`, `/stop`, `/batal`,
-  catatan timesheet, dan pengingat timer otomatis (source bot & `.env` tidak ikut repo).
+  catatan timesheet, dan pengingat timer otomatis (`bot.py` ada di `docs/examples/kimai-bot/`;
+  `.env`, token, dan data produksi tetap tidak ikut repo).
 - Panduan operasional: backup terenkripsi, praktik keamanan, dan prosedur rebuild/rollback.
 
 **Arsitektur singkat**
@@ -41,7 +42,7 @@ Backup terjadwal ──► arsip terenkripsi (lokal/cloud) + arsip offline GPG
 - [`docs/templates/README.md`](docs/templates/README.md) — template invoice/laporan,
   pemetaan variabel Twig, alur data perusahaan via Invoice Templates, VAT, dan Rates.
 - [`docs/examples/`](docs/examples/README.md) — contoh konfigurasi deployment generik
-  (semua nilai rahasia memakai placeholder).
+  + source `bot.py` (semua nilai rahasia memakai placeholder).
 
 ---
 

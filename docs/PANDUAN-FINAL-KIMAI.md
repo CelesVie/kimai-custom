@@ -14,7 +14,7 @@
 | **Apa ini** | Fork Kimai yang menampilkan durasi sebagai `HH:MM:SS`, dikemas sebagai image Docker sendiri |
 | **Kenapa fork** | Format durasi **hardcoded** di source; Kimai tidak menyediakan setting untuk mengubahnya |
 | **Fitur kustom** | Durasi `HH:MM:SS` (tabel/timer) + kolom **Mulai dari** dengan detik realtime di modal Buat Baru |
-| **Integrasi** | Bot Telegram `kimai-bot` via REST API (source terpisah, panduan di `docs/KIMAI-BOT.md`) |
+| **Integrasi** | Bot Telegram `kimai-bot` via REST API (source di `docs/examples/kimai-bot/bot.py`, panduan di `docs/KIMAI-BOT.md`) |
 | **Invoice/Laporan** | Template Twig kustom PDF + HTML; data perusahaan dinamis dari Invoice Templates + Customer penerbit |
 | **Backup** | Harian lokal (DB + data) + salinan off-site terenkripsi + arsip offline GPG |
 | **Repo** | [`CelesVie/kimai-custom`](https://github.com/CelesVie/kimai-custom) (public) — branch `custom-hhmmss` |
@@ -499,8 +499,8 @@ Riwayat branch `custom-hhmmss` memuat commit kustom di atas tag `2.74.0` (lihat 
 | `rebuild.sh` | otomatisasi build/kirim/deploy, target dari `.deploy.env` |
 | `docs/` | panduan final + changelog |
 | `docs/templates/` | salinan template Twig tersanitasi + panduan operasional template |
-| `docs/KIMAI-BOT.md` | panduan bot Telegram `kimai-bot` (source tidak ikut repo) |
-| `docs/examples/` | contoh deployment generik main stack & bot (placeholder) |
+| `docs/KIMAI-BOT.md` | panduan bot Telegram `kimai-bot` |
+| `docs/examples/` | source `bot.py` + contoh deployment generik main stack & bot (placeholder) |
 
 ---
 
@@ -888,9 +888,9 @@ error akan memberi instruksi. Selesaikan manual, commit, lalu jalankan ulang.
 - **Pratinjau PDF inline:** core Kimai 2.74.0 mengirim `Content-Disposition: inline`;
   jika browser mengunduh, ubah setelan browser. Template HTML `custom-invoice-id`
   tersedia sebagai alternatif pratinjau.
-- **Garis tanda tangan:** di template invoice, `.sig-line` masih memakai CSS `border-top`
-  dan teks `___________________` sekaligus sehingga bisa tampak garis ganda — rapikan
-  saat perawatan template.
+- **Garis tanda tangan:** di template invoice, `.sig-line` memakai CSS `border-top`
+  dengan isi `&nbsp;` (atau `customer.contact` bila ada) sehingga tampil satu garis rapi;
+  teks `___________________` sudah dihapus.
 - **Rates tidak retroaktif:** tarif dihitung saat timesheet disimpan. `hourly_rate = 0`
   dianggap eksplisit; kirim `PATCH /api/timesheets/{id}` dengan `{"hourlyRate": null}`
   untuk memicu hitung ulang. Prioritas Rates: **Activity → Project → Customer**;
