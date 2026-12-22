@@ -154,6 +154,22 @@ docker builder prune -f
 `docker builder prune -f` hanya menghapus build cache (bukan image/volume/data Kimai).
 Verifikasi container tetap `Up` setelahnya.
 
+## Penanganan Error Validasi API
+
+- `extract_api_error(resp, max_len=300)` membaca error JSON validasi Symfony/Kimai
+  (`errors.errors`, `errors.children.*.errors`, `message`/`error`/`detail`), fallback ke
+  teks respons yang tag HTML-nya dibuang, dipotong maksimal 300 karakter, lalu
+  di-escape dengan `esc_html(...)` sebelum dikirim ke Telegram (`parse_mode="HTML"`).
+- `stop_all_active()` mengembalikan tuple `(stopped, failed)`; kegagalan menyimpan
+  `(id, durasi, status_code, pesan_error)`.
+- `/stop`: bila timer gagal dihentikan (mis. HTTP 400 `Maximum 12:00:00 hours allowed.`),
+  bot menampilkan bahwa timer **masih berjalan** beserta kode HTTP dan alasan yang sudah
+  di-escape, plus saran menyesuaikan waktu selesai/batas durasi di Web UI Kimai. Bila
+  sebagian berhasil dan sebagian gagal, keduanya dilaporkan.
+- Callback tombol stop menampilkan alasan validasi yang sama; `/mulai` mengganti
+  `resp.text` mentah dengan `extract_api_error(resp)` agar tidak memicu error parse HTML
+  Telegram.
+
 ## Keamanan
 
 - Hanya satu `ALLOWED_CHAT_ID`; jangan bagikan token bot.

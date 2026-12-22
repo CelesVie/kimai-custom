@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import threading
 from collections import defaultdict
@@ -43,6 +44,57 @@ def esc_html(text):
     if text is None:
         return "-"
     return html.escape(str(text), quote=False)
+
+
+def extract_api_error(resp, max_len=300):
+    """Ambil pesan error API dan kembalikan teks aman (HTML-escaped) untuk Telegram."""
+    messages = []
+    try:
+        data = resp.json()
+    except Exception:
+        data = None
+
+    if isinstance(data, dict):
+        errors = data.get("errors")
+        if isinstance(errors, dict):
+            top = errors.get("errors")
+            if isinstance(top, list):
+                messages.extend(str(x) for x in top if x)
+            children = errors.get("children")
+            if isinstance(children, dict):
+                for child in children.values():
+                    if isinstance(child, dict):
+                        ce = child.get("errors")
+                        if isinstance(ce, list):
+                            messages.extend(str(x) for x in ce if x)
+                        elif ce:
+                            messages.append(str(ce))
+        elif isinstance(errors, list):
+            messages.extend(str(x) for x in errors if x)
+        for key in ("message", "error", "detail"):
+            val = data.get(key)
+            if isinstance(val, list):
+                messages.extend(str(x) for x in val if x)
+            elif val:
+                messages.append(str(val))
+    elif isinstance(data, str) and data.strip():
+        messages.append(data.strip())
+
+    if not messages:
+        raw = getattr(resp, "text", "") or ""
+        raw = re.sub(r"<[^>]+>", " ", str(raw))
+        messages.append(" ".join(raw.split()) or f"HTTP {getattr(resp, 'status_code', '?')}")
+
+    seen = set()
+    unique = []
+    for msg in messages:
+        clean = " ".join(str(msg).split())
+        if clean and clean not in seen:
+            seen.add(clean)
+            unique.append(clean)
+
+    text = "; ".join(unique) or "Tanpa pesan error"
+    return esc_html(text[:max_len])
 
 
 def format_seconds(total_sec):
@@ -100,16 +152,19 @@ def main_menu_markup():
 
 
 def stop_all_active():
-    """Hentikan semua timer yang sedang berjalan (Quick-Switch) dan kembalikan daftarnya."""
+    """Hentikan semua timer aktif; kembalikan tuple (stopped, failed)."""
     active = requests.get(f"{KIMAI_URL}/api/timesheets/active", headers=HEADERS, timeout=10).json()
     stopped = []
+    failed = []
     for rec in active:
         rec_id = rec["id"]
         dur_str = format_seconds(calc_elapsed_seconds(rec["begin"]))
         resp = requests.patch(f"{KIMAI_URL}/api/timesheets/{rec_id}/stop", headers=HEADERS, timeout=10)
         if resp.status_code == 200:
             stopped.append((rec_id, dur_str))
-    return stopped
+        else:
+            failed.append((rec_id, dur_str, resp.status_code, extract_api_error(resp)))
+    return stopped, failed
 
 
 def build_status_view(banner=""):
@@ -254,14 +309,23 @@ def cmd_cancel(message):
 def cmd_stop(message):
     if not is_authorized(message.chat.id):
         return
-    stopped = stop_all_active()
-    if not stopped:
+    stopped, failed = stop_all_active()
+    if not stopped and not failed:
         bot.reply_to(message, "Tidak ada timer aktif untuk dihentikan.", reply_markup=main_menu_markup())
         return
-    ringkas = ", ".join([f"ID <code>{rid}</code> (<code>{dur}</code>)" for rid, dur in stopped])
+    parts = []
+    if stopped:
+        ringkas = ", ".join([f"ID <code>{rid}</code> (<code>{dur}</code>)" for rid, dur in stopped])
+        parts.append(f"⏹️ Timer dihentikan: {ringkas}")
+    if failed:
+        baris = ["⚠️ Timer <b>masih berjalan</b> — gagal dihentikan:"]
+        for rid, dur, code, err in failed:
+            baris.append(f"• ID <code>{rid}</code> (<code>{dur}</code>) — HTTP {code}: {err}")
+        baris.append("Sesuaikan waktu selesai atau batas durasi di Web UI Kimai sebelum stop.")
+        parts.append("\n".join(baris))
     bot.reply_to(
         message,
-        f"⏹️ Timer dihentikan: {ringkas}",
+        "\n\n".join(parts),
         parse_mode="HTML",
         reply_markup=main_menu_markup(),
     )
@@ -276,7 +340,7 @@ def cmd_start_manual(message):
         bot.reply_to(message, "Format: <code>/mulai &lt;project_id&gt; &lt;activity_id&gt; [catatan]</code>", parse_mode="HTML")
         return
 
-    stopped = stop_all_active()
+    stopped, _failed = stop_all_active()
     payload = {
         "begin": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
         "project": int(parts[1]),
@@ -289,7 +353,11 @@ def cmd_start_manual(message):
         teks, kb = build_status_view(banner=banner)
         bot.send_message(message.chat.id, teks, parse_mode="HTML", reply_markup=kb)
     else:
-        bot.reply_to(message, f"Gagal memulai timer ({resp.status_code}): {resp.text}")
+        bot.reply_to(
+            message,
+            f"Gagal memulai timer ({resp.status_code}): {extract_api_error(resp)}",
+            parse_mode="HTML",
+        )
 
 
 # --- Handler Balasan Catatan (Description) ---
@@ -372,7 +440,7 @@ def handle_callbacks(call):
 
     elif data.startswith("go:"):
         _, proj_id_str, act_id_str = data.split(":")
-        stopped = stop_all_active()
+        stopped, _failed = stop_all_active()
         payload = {
             "begin": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
             "project": int(proj_id_str),
@@ -425,7 +493,19 @@ def handle_callbacks(call):
                 reply_markup=main_menu_markup(),
             )
         else:
-            bot.answer_callback_query(call.id, "Timer sudah berhenti atau gagal dihentikan.", show_alert=True)
+            reason = extract_api_error(resp)
+            bot.answer_callback_query(
+                call.id,
+                f"Gagal menghentikan timer (HTTP {resp.status_code}): {reason[:180]}",
+                show_alert=True,
+            )
+            safe_edit(
+                chat_id,
+                msg_id,
+                f"⚠️ <b>Timer masih berjalan</b>\nHTTP {resp.status_code}: {reason}\n"
+                "Sesuaikan waktu selesai atau batas durasi di Web UI Kimai sebelum stop.",
+                reply_markup=main_menu_markup(),
+            )
 
 
 # --- Background Thread: Pengingat Lupa Stop Timer ---
