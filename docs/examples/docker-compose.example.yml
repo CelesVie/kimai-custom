@@ -1,0 +1,38 @@
+# Contoh main stack Kimai 2.74.0 (custom). Ganti semua placeholder <...>.
+# Di mesin deployment, nilai ${...} diisi lewat file .env (mode 600, tidak ikut repo).
+services:
+  sqldb:
+    image: mariadb:10.11
+    container_name: kimai-db
+    environment:
+      MYSQL_DATABASE: kimai
+      MYSQL_USER: kimai
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      TZ: Asia/Jakarta
+    volumes:
+      - ./mysql-data:/var/lib/mysql
+    command: --default-storage-engine innodb
+    restart: unless-stopped
+
+  kimai:
+    image: ${KIMAI_IMAGE}          # mis. image custom hasil rebuild.sh
+    pull_policy: never
+    container_name: kimai-app
+    ports:
+      # Produksi: disarankan prefix 127.0.0.1 pada host port (bind ke loopback) lalu akses lewat reverse proxy/HTTPS privat.
+      - "${KIMAI_HOST_PORT}:${KIMAI_APP_PORT}"
+    environment:
+      ADMINMAIL: ${ADMIN_EMAIL}
+      ADMINPASS: ${ADMIN_PASS}
+      DATABASE_URL: mysql://kimai:${DB_PASSWORD}@sqldb:3306/kimai?charset=utf8mb4&serverVersion=10.11.2-MariaDB
+      TZ: Asia/Jakarta
+      TRUSTED_PROXIES: "<proxy-ip>"
+      TRUSTED_HOSTS: ^(<domain-anda>|localhost|127\.0\.0\.1)$
+    volumes:
+      - ./kimai-data:/opt/kimai/var/data
+      - ./kimai-data/invoices:/opt/kimai/var/invoices
+      - ./kimai-data/export:/opt/kimai/var/export
+    depends_on:
+      - sqldb
+    restart: unless-stopped

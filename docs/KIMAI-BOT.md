@@ -24,6 +24,10 @@ Docker terpisah di samping container Kimai dan berbicara ke Kimai lewat JSON API
 | `.env` | Rahasia & konfigurasi (tidak ikut repo) |
 | `Dockerfile` + `docker-compose.yml` | Menjalankan bot sebagai container yang restart otomatis |
 | `requirements.txt` | `pyTelegramBotAPI`, `requests`, `python-dotenv` |
+| `docs/examples/kimai-bot/` | Contoh deployment generik (Dockerfile, requirements, compose, `.env.example`) tanpa nilai rahasia |
+
+> Source `bot.py` belum disertakan di repo publik ini. Contoh deployment dan nama variabel
+> tersedia di `docs/examples/kimai-bot/`; isi nilai sebenarnya hanya di mesin deployment.
 
 ### Variabel Lingkungan
 
@@ -118,8 +122,15 @@ supaya tidak spam. Tombol pengingat: `⏹️ Stop Sekarang` dan `⏱️ Cek Stat
 
 ## Deployment
 
-Isi `.env` di mesin produksi, lalu jalankan service bot. Jika `bot.py` **disalin ke
-dalam image Docker** (tanpa bind mount volume), perubahan kode wajib diikuti rebuild
+Contoh file generik ada di [`docs/examples/kimai-bot/`](examples/kimai-bot/). Salin
+contoh tersebut ke direktori deployment (jangan salin `.env` ke repo), lalu isi `.env`
+dengan nilai sebenarnya di mesin produksi.
+
+Bot berbicara ke REST API Kimai. Pada contoh compose, `network_mode: host` dipakai agar
+`KIMAI_URL` dapat menunjuk alamat internal yang tidak diekspos ke publik; alternatifnya
+gunakan jaringan Docker bersama dan sesuaikan `KIMAI_URL`.
+
+Jika `bot.py` **disalin ke dalam image Docker** (tanpa bind mount volume), perubahan kode wajib diikuti rebuild
 image:
 
 ```bash

@@ -3,7 +3,7 @@
 > Dokumen serah-terima untuk tim dan mentor. Mencakup arsitektur, detail kustomisasi,
 > cara mencoba di mesin lain, dan prosedur operasional VM kantor.
 >
-> **Versi:** 2.74.0-custom · **Terakhir diperbarui:** 15 Desember 2026
+> **Versi:** 2.74.0-custom · **Terakhir diperbarui:** 22 Desember 2026
 
 ---
 
@@ -13,14 +13,17 @@
 |---|---|
 | **Apa ini** | Fork Kimai yang menampilkan durasi sebagai `HH:MM:SS`, dikemas sebagai image Docker sendiri |
 | **Kenapa fork** | Format durasi **hardcoded** di source; Kimai tidak menyediakan setting untuk mengubahnya |
-| **Fitur kustom** | Durasi `HH:MM:SS` (tabel/timer) + kolom **Mulai dari** dengan detik yang berjalan realtime di modal Buat Baru |
+| **Fitur kustom** | Durasi `HH:MM:SS` (tabel/timer) + kolom **Mulai dari** dengan detik realtime di modal Buat Baru |
+| **Integrasi** | Bot Telegram `kimai-bot` via REST API (source terpisah, panduan di `docs/KIMAI-BOT.md`) |
+| **Invoice/Laporan** | Template Twig kustom PDF + HTML; data perusahaan dinamis dari Invoice Templates + Customer penerbit |
+| **Backup** | Harian lokal (DB + data) + salinan off-site terenkripsi + arsip offline GPG |
 | **Repo** | [`CelesVie/kimai-custom`](https://github.com/CelesVie/kimai-custom) (public) — branch `custom-hhmmss` |
 | **Image** | `kimai-custom:2.74.0-hhmmss` (PHP 8.5.13 · Apache 2.4.71 · Debian) |
 | **Server** | VM kantor `<IP_VM_KANTOR>` (LAN) / `<IP_TAILSCALE>` (Tailscale) |
 | **Repo resmi** | remote `upstream` → `github.com/kimai/kimai` (sumber tag rilis) |
 | **Update versi** | `cd ~/kimai-src && ./rebuild.sh <versi>` — satu perintah |
 | **Startup container** | **2–4 menit** sampai `healthy` (normal, bukan error) |
-| **Sisa disk VM** | **969 MB** dari 5.74 GB — batas paling ketat di sistem ini |
+| **Sisa disk VM** | terbatas (< ~1 GB dari volume kecil) — pantau sebelum update |
 
 **Untuk yang buru-buru:** bagian [Operasional](#5-operasional--update-vm-kantor) cukup untuk
 sehari-hari. Bagian lain untuk yang perlu mengubah atau memulihkan sesuatu.
@@ -57,21 +60,23 @@ sehari-hari. Bagian lain untuk yang perlu mengubah atau memulihkan sesuatu.
                                         ▼
   ┌─────────────────────────────────────────────────────────────────┐
   │  VM KANTOR  (hostname: <HOST_VM>, KVM)                          │
-  │  <IP_VM_KANTOR>  ·  Tailscale <IP_TAILSCALE>                    │
+  │  <host-internal>  ·  akses privat via Tailscale/HTTPS           │
   │                                                                 │
   │  /opt/kimai/docker-compose.yml                                  │
-  │    ├─ kimai-app   image: kimai-custom:2.74.0-hhmmss  :8001      │
+  │    ├─ kimai-app   image: kimai-custom:2.74.0-hhmmss  :<APP_PORT>      │
   │    │                └─ ./kimai-data  -> /opt/kimai/var/data     │
   │    └─ kimai-db    image: mariadb:10.11                          │
   │                     └─ ./mysql-data  -> /var/lib/mysql          │
+  │  /opt/kimai-bot/docker-compose.yml                              │
+  │    └─ kimai-bot   → REST API Kimai (tanpa port publik dibuka)   │
   │                                                                 │
-  │  Disk: 5.74 GB total · 969 MB sisa (84% terpakai)               │
+  │  Disk: volume kecil · sisa terbatas (pantau sebelum update)     │
   └─────────────────────────────────────────────────────────────────┘
                                         │
                                         ▼
-        Akses pengguna:  http://localhost:8001        (Windows, lewat tunnel WSL)
-                         http://<IP_TAILSCALE>:8001  (tailnet, HP/laptop)
-                         http://<IP_VM_KANTOR>:8001  (LAN kantor)
+        Akses pengguna:  http://localhost:<APP_PORT>        (Windows, lewat tunnel WSL)
+                         http://<IP_TAILSCALE>:<APP_PORT>  (tailnet, HP/laptop)
+                         http://<IP_VM_KANTOR>:<APP_PORT>  (LAN kantor)
 ```
 
 ### 1.2 Pembagian tanggung jawab
@@ -111,9 +116,8 @@ tidak ada.
 
 | Klien | URL | Prasyarat |
 |---|---|---|
-| Windows (laptop kantor) | `http://localhost:8001` | WSL nyala + `kimai-tunnel` aktif |
-| HP / laptop lain | `http://<IP_TAILSCALE>:8001` | Tailscale nyala, tidak butuh WSL |
-| LAN kantor | `http://<IP_VM_KANTOR>:8001` | berada di jaringan kantor |
+| Klien tepercaya | `https://<domain-privat>` atau `http://localhost:<APP_PORT>` | akses lewat HTTPS privat/Tailscale atau tunnel lokal |
+| Perangkat tim lain | `http://<host-internal>:<APP_PORT>` | hanya jika berada di jaringan internal |
 
 ---
 
@@ -407,7 +411,7 @@ services:
     container_name: coba-kimai-app
     pull_policy: never
     ports:
-      - "8090:8001"          # 8090 supaya tidak bentrok dengan tunnel 8001
+      - "<LOCAL_PORT>:<APP_PORT>"   # port lokal pilihan, beda dari port aplikasi
     environment:
       ADMINMAIL: admin@example.test
       ADMINPASS: ganti-saya
@@ -424,7 +428,7 @@ YAML
 docker compose up -d
 ```
 
-Buka `http://localhost:8090`, login dengan `ADMINMAIL` / `ADMINPASS` di atas.
+Buka `http://localhost:<LOCAL_PORT>`, login dengan `ADMINMAIL` / `ADMINPASS` di atas.
 
 > [!WARNING]
 > Ini environment percobaan. Ganti semua password, pakai nama container berbeda
@@ -445,7 +449,7 @@ docker exec coba-kimai-app php -r \
 
 # 2. Bundle yang disajikan memuat perbaikan
 docker exec coba-kimai-app php -r 'echo "ok", PHP_EOL;'
-curl -s http://localhost:8090/ | grep -oE 'app\.[a-f0-9]+\.js' | head -1
+curl -s http://localhost:<LOCAL_PORT>/ | grep -oE 'app\.[a-f0-9]+\.js' | head -1
 
 # 3. Uji di UI: mulai timer, durasi harus menampilkan detik dan berdetak tiap detik
 ```
@@ -483,7 +487,7 @@ Branch dan tag:
 git log --oneline 2.74.0..custom-hhmmss
 ```
 
-Riwayat publik disederhanakan menjadi **satu commit** di atas tag `2.74.0` (squash), berisi:
+Riwayat branch `custom-hhmmss` memuat commit kustom di atas tag `2.74.0` (lihat `git log --oneline 2.74.0..custom-hhmmss`), mencakup:
 
 | Bagian | Isi |
 |---|---|
@@ -496,6 +500,7 @@ Riwayat publik disederhanakan menjadi **satu commit** di atas tag `2.74.0` (squa
 | `docs/` | panduan final + changelog |
 | `docs/templates/` | salinan template Twig tersanitasi + panduan operasional template |
 | `docs/KIMAI-BOT.md` | panduan bot Telegram `kimai-bot` (source tidak ikut repo) |
+| `docs/examples/` | contoh deployment generik main stack & bot (placeholder) |
 
 ---
 
@@ -556,12 +561,12 @@ Override dari environment tetap menang: `VM_HOST=<host> ./rebuild.sh <versi>`. T
 ### 5.4 Manajemen disk VM — aturan paling penting
 
 > [!CAUTION]
-> **VM hanya punya ~969 MB sisa dari 5.74 GB (84% terpakai). Satu image = 1.34 GB.**
+> **VM hanya punya ruang sisa terbatas (< ~1 GB dari volume kecil). Satu image = ~1.3 GB.**
 >
 > Dua image **tidak bisa** muat bersamaan. Ini bukan peringatan teoretis — sudah terukur:
 >
 > ```text
-> sisa 969 MB, perkiraan kebutuhan 1478 MB
+> sisa ruang terbatas, perkiraan kebutuhan >1 GB
 > error ruang VM tidak cukup
 > ```
 
@@ -571,7 +576,7 @@ Cara skrip menangani (otomatis, hanya kalau deploy menyusul):
 image lama  → docker save | gzip > rollback di WSL  (~315 MB)
             → dititip juga ke VM, ukurannya diperiksa (bukan hanya exit code)
 container   → docker compose stop, lalu docker rm  (container berhenti masih pegang image!)
-image lama  → docker rmi                            (969 MB → ~2.3 GB bebas)
+image lama  → docker rmi                            (ruang sisa bertambah)
 image baru  → streaming masuk
 ```
 
@@ -619,7 +624,7 @@ done
 ```bash
 ssh <HOST_VM> '
   docker inspect kimai-app --format "image={{.Config.Image}} health={{.State.Health.Status}}"
-  curl -s -o /dev/null -w "login=%{http_code}\n" http://127.0.0.1:8001/en/login
+  curl -s -o /dev/null -w "login=%{http_code}\n" http://127.0.0.1:<APP_PORT>/en/login
   df -h / | tail -1
 '
 ```
@@ -693,8 +698,9 @@ Pesan error yang perlu dikenali:
 
 | Jadwal | Yang terjadi |
 |---|---|
-| 02:15 harian | Backup: `mariadb-dump` + tar `kimai-data`, retensi 14 hari di `~/backup` |
-| Tiap jam | `kimai:invoice:create` untuk user `admin` dan `<USER2>` |
+| 02:15 harian | Backup lokal: `mariadb-dump` + tar `kimai-data`, retensi 14 hari di `~/backup` |
+| 02:30 harian | Salinan off-site terenkripsi (retensi 30 hari) + notifikasi status |
+| Tiap jam | `kimai:invoice:create` untuk user `admin` dan `<USER2>` (jika ada data yang cocok) |
 | Saat VM reboot | Container naik sendiri (`restart: unless-stopped` + Docker `enabled`) |
 
 ---
@@ -710,7 +716,7 @@ docker exec kimai-app php -r 'require "/opt/kimai/vendor/autoload.php";
 # harus %h:%m:%s
 
 # 2. Bundle yang benar-benar disajikan
-curl -s http://127.0.0.1:8001/en/login | grep -oE 'app\.[a-f0-9]+\.js'
+curl -s http://127.0.0.1:<APP_PORT>/en/login | grep -oE 'app\.[a-f0-9]+\.js'
 docker exec kimai-app ls /opt/kimai/public/build/app.*.js
 # dua nama ini harus sama
 ```
@@ -724,14 +730,14 @@ Itu bug lama yang sudah diperbaiki. Kalau muncul lagi, berarti bundle yang disaj
 memuat perbaikan:
 
 ```bash
-curl -s http://127.0.0.1:8001/build/$(curl -s http://127.0.0.1:8001/en/login | grep -oE 'app\.[a-f0-9]+\.js' | head -1) | grep -c 'Math.floor(Math.abs'
+curl -s http://127.0.0.1:<APP_PORT>/build/$(curl -s http://127.0.0.1:<APP_PORT>/en/login | grep -oE 'app\.[a-f0-9]+\.js' | head -1) | grep -c 'Math.floor(Math.abs'
 # harus 1
 ```
 
 ### 6.3 Detik tidak bergerak / melompat 10 detik
 
 ```bash
-curl -s http://127.0.0.1:8001/build/$(curl -s http://127.0.0.1:8001/en/login | grep -oE 'app\.[a-f0-9]+\.js' | head -1) | grep -c ',1e3)'
+curl -s http://127.0.0.1:<APP_PORT>/build/$(curl -s http://127.0.0.1:<APP_PORT>/en/login | grep -oE 'app\.[a-f0-9]+\.js' | head -1) | grep -c ',1e3)'
 # harus 1 — kalau 0, interval masih 10000
 ```
 
@@ -776,12 +782,12 @@ Solusi: jangan edit `public/build` langsung — ubah `assets/`, lalu `pnpm run b
 > MISMATCH palsu. Ambil dari tag `<script>` yang menunjuk bundle JS:
 >
 > ```bash
-> PAGE=$(curl -s http://127.0.0.1:8001/en/login)
+> PAGE=$(curl -s http://127.0.0.1:<APP_PORT>/en/login)
 > JS=$(echo "$PAGE" | grep -oE '<script src="/build/app\.[a-f0-9]+\.js" integrity="sha384-[^"]*"' \
 >      | grep -oE '/build/app\.[a-f0-9]+\.js' | head -1)
 > SRI=$(echo "$PAGE" | grep -oE '<script src="/build/app\.[a-f0-9]+\.js" integrity="sha384-[^"]*"' \
 >      | grep -oE 'sha384-[A-Za-z0-9+/=]+' | head -1)
-> CALC="sha384-$(curl -s http://127.0.0.1:8001$JS | openssl dgst -sha384 -binary | base64)"
+> CALC="sha384-$(curl -s http://127.0.0.1:<APP_PORT>$JS | openssl dgst -sha384 -binary | base64)"
 > [ "$SRI" = "$CALC" ] && echo "SRI cocok ($JS)" || echo MISMATCH
 > ```
 
@@ -806,8 +812,8 @@ tailscale status                                   # node online?
 tailscale ping <IP_TAILSCALE>                     # jalur ke VM?
 ssh <HOST_VM> 'docker ps'                           # container hidup?
 ssh <HOST_VM> 'docker inspect kimai-app --format "{{.State.Health.Status}}"'
-ssh <HOST_VM> 'curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8001/en/login'
-curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8001/en/login
+ssh <HOST_VM> 'curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:<APP_PORT>/en/login'
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:<APP_PORT>/en/login
 ```
 
 Berhenti di baris pertama yang gagal — itu akar masalahnya.
@@ -820,8 +826,8 @@ Berhenti di baris pertama yang gagal — itu akar masalahnya.
 
 | Metrik | Nilai sekarang | Ambang bahaya |
 |---|---|---|
-| Terpakai | 84% (4.8 GB / 5.74 GB) | > 90% |
-| Sisa | 969 MB | < 200 MB → PHP error, backup gagal |
+| Terpakai | sebagian besar volume kecil | > 90% |
+| Sisa | terbatas (< ~1 GB) | < 200 MB → PHP error, backup gagal |
 | Kebutuhan update | ~1.4 GB sementara | tidak muat tanpa melepas image lama |
 
 ### 7.2 Ketergantungan pada satu mesin build
@@ -866,6 +872,49 @@ cd ~/kimai-src
 Kalau cherry-pick konflik (kemungkinan besar kalau Kimai mengubah file JS formatter), pesan
 error akan memberi instruksi. Selesaikan manual, commit, lalu jalankan ulang.
 
+### 7.6 Template invoice, laporan, dan Rates
+
+- **Invoice PDF/HTML dinamis:** kop, NPWP, kontak, dan instruksi pembayaran dibaca dari
+  field **Invoices → Templates** (`contact`, `payment_details`, `payment_terms`) dan
+  Customer yang dipilih sebagai **Penerbit faktur** (`sending_company`: company, address,
+  vat_id). Tidak ada data perusahaan yang di-hardcode di template. Kosong = baris/blok
+  opsional disembunyikan.
+- **Label pajak:** `{{ taxRow['name']|upper }} ({{ taxRow['rate'] }}%)` menampilkan
+  `VAT (0%)` (bukan `vat` huruf kecil).
+- **Export PDF (`custom-laporan-id`):** renderer Export Kimai hanya mengirim daftar
+  timesheet + query; tidak ada variabel perusahaan. Kop diisi manual di file VM.
+  CSV/XLSX bawaan memakai format durasi `H:MM` / `[hh]:mm`, sedangkan PDF kustom
+  menampilkan `HH:MM:SS`.
+- **Pratinjau PDF inline:** core Kimai 2.74.0 mengirim `Content-Disposition: inline`;
+  jika browser mengunduh, ubah setelan browser. Template HTML `custom-invoice-id`
+  tersedia sebagai alternatif pratinjau.
+- **Garis tanda tangan:** di template invoice, `.sig-line` masih memakai CSS `border-top`
+  dan teks `___________________` sekaligus sehingga bisa tampak garis ganda — rapikan
+  saat perawatan template.
+- **Rates tidak retroaktif:** tarif dihitung saat timesheet disimpan. `hourly_rate = 0`
+  dianggap eksplisit; kirim `PATCH /api/timesheets/{id}` dengan `{"hourlyRate": null}`
+  untuk memicu hitung ulang. Prioritas Rates: **Activity → Project → Customer**;
+  `Budget` = pagu uang, `Hourly quota` = kuota jam.
+
+### 7.7 Rekomendasi keamanan & operasional
+
+- **Backup terenkripsi + `umask 077`:** backup lokal dibuat dengan `umask 077`; salinan
+  off-site wajib terenkripsi (crypt) dan retensi dibatasi. Arsip offline dokumen sensitif
+  memakai GPG/AES-256 dan kuncinya disimpan terpisah.
+- **Batasi akses port host:** jangan biarkan port aplikasi/agent manajemen terbuka ke
+  semua antarmuka. Bind ke loopback/Tailscale atau batasi firewall; akses pengguna lewat
+  HTTPS privat.
+- **Kuota `journald`:** batasi ukuran journal/log agar disk kecil tidak cepat penuh;
+  bersihkan build cache Docker secara berkala (`docker builder prune -f`, jangan
+  `--volumes`).
+- **Restore drill:** lakukan uji restore penuh database + data volume secara berkala ke
+  lingkungan sementara; jangan hanya menguji dekripsi arsip. Catat hasilnya.
+- **Healthcheck & pemantauan:** pertimbangkan healthcheck untuk DB dan bot, serta
+  pemeriksaan berkala status container, error log, sisa disk, dan versi image.
+- **Privasi repo publik:** jangan pernah commit `.env`, token, chat ID, domain/IP privat,
+  log runtime, dump database, atau data pelanggan. Gunakan placeholder dan
+  `docs/examples/` untuk contoh konfigurasi.
+
 ---
 
 ## 8. Referensi Cepat
@@ -879,7 +928,7 @@ cd ~/kimai-src && git log --oneline 2.74.0..custom-hhmmss   # riwayat patch
 ssh <HOST_VM> 'docker inspect kimai-app --format "{{.Config.Image}} {{.State.Health.Status}}"'
 ssh <HOST_VM> 'docker logs --tail 50 kimai-app'
 ssh <HOST_VM> 'cd /opt/kimai && df -h . && ls -lh ~/backup | tail -3'
-curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8001/
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:<APP_PORT>/
 ```
 
 ### 8.2 Lokasi penting

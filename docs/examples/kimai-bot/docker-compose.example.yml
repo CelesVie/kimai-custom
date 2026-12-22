@@ -1,0 +1,11 @@
+# Contoh deployment bot Telegram. Salin menjadi docker-compose.yml.
+services:
+  kimai-bot:
+    build: .
+    container_name: kimai-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    # Host network dipakai agar KIMAI_URL bisa menunjuk alamat internal Kimai.
+    # Alternatif: hapus network_mode dan pakai jaringan Docker bersama.
+    network_mode: host

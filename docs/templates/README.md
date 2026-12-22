@@ -145,6 +145,10 @@ template default milik customer bila sudah diset.
 - **Label pajak `VAT`:** `invoice.tax_rows[*].name` dari inti Kimai berisi `vat`
   huruf kecil. Template menampilkan `{{ taxRow['name']|upper }}` sehingga tercetak
   `VAT (11%)`, bukan `vat (11%)`. Format dilakukan di template, bukan di core.
+- **Garis tanda tangan:** di kedua template invoice, elemen `.sig-line` saat ini memakai
+  `border-top` di CSS **dan** teks garis `___________________` di dalam elemen. Secara
+  visual bisa terlihat seperti dua garis; rapikan salah satu (hapus border atau ganti
+  isi dengan nama/garis kosong) saat melakukan perawatan template berikutnya.
 - **Deskripsi kosong:**
   - Invoice PDF (`custom-invoice-pdf`) dan HTML (`custom-invoice-id`) memakai
     fallback `entry.description_safe` → nama aktivitas (lalu nama project).
@@ -152,6 +156,9 @@ template default milik customer bila sudah diset.
     sendiri; deskripsi kosong tidak diisi ulang.
 
 ## Catatan Pemakaian Sehari-hari
+
+Contoh deployment generik (main stack & bot) ada di
+[`docs/examples/`](../examples/README.md).
 
 ### Budget vs Hourly quota vs Rates
 

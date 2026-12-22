@@ -8,6 +8,43 @@
     <a href="https://packagist.org/packages/kimai/kimai"><img alt="Latest stable version" src="https://poser.pugx.org/kimai/kimai/v/stable"></a>
 </p>
 
+## Varian Kustom — Kimai 2.74.0 (`custom-hhmmss`)
+
+Repo ini adalah fork Kimai 2.74.0 untuk kebutuhan operasional tim: pencatatan waktu
+presisi detik, kontrol mobile lewat bot Telegram, invoice/laporan kustom, dan backup
+berlapis. Semua data produksi serta konfigurasi rahasia disimpan di luar repo.
+
+**Ringkasan fitur**
+
+- Durasi `HH:MM:SS` di tabel, timer berjalan, form input waktu, dan modal buat baru.
+- Export/invoice kustom: PDF & HTML dengan data perusahaan dinamis dari Web UI Kimai,
+  serta laporan Export PDF dengan durasi `HH:MM:SS`.
+- Bot Telegram `kimai-bot` untuk `/menu`, `/status`, `/rekap`, `/mulai`, `/stop`, `/batal`,
+  catatan timesheet, dan pengingat timer otomatis (source bot & `.env` tidak ikut repo).
+- Panduan operasional: backup terenkripsi, praktik keamanan, dan prosedur rebuild/rollback.
+
+**Arsitektur singkat**
+
+```text
+Browser (HTTPS privat) ──► kimai-app 2.74.0 ──► kimai-db (MariaDB)
+Telegram ──► kimai-bot ──► REST API Kimai (jaringan internal)
+Template .twig ──► Invoice PDF/HTML + Export PDF
+Backup terjadwal ──► arsip terenkripsi (lokal/cloud) + arsip offline GPG
+```
+
+**Dokumentasi**
+
+- [`docs/PANDUAN-FINAL-KIMAI.md`](docs/PANDUAN-FINAL-KIMAI.md) — arsitektur, kustomisasi,
+  operasional, troubleshooting, dan rekomendasi keamanan.
+- [`docs/KIMAI-BOT.md`](docs/KIMAI-BOT.md) — arsitektur bot, perintah, menu dinamis,
+  pengingat, deployment `--build`, dan sanitasi.
+- [`docs/templates/README.md`](docs/templates/README.md) — template invoice/laporan,
+  pemetaan variabel Twig, alur data perusahaan via Invoice Templates, VAT, dan Rates.
+- [`docs/examples/`](docs/examples/README.md) — contoh konfigurasi deployment generik
+  (semua nilai rahasia memakai placeholder).
+
+---
+
 <h1 align="center">Kimai<br>#1 Open-Source Time-Tracker</h1>
 
 Kimai is a professional grade time-tracking application, free and open-source. 
