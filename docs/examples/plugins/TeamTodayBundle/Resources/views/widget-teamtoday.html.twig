@@ -1,0 +1,71 @@
+{% embed '@theme/embeds/card.html.twig' with {'margin_bottom': 0, 'id': 'TeamTodayBox'} %}
+    {% block box_title %}{{ title|trans }}{% endblock %}
+    {% block box_tools %}
+        <span class="text-body-secondary me-2">{{ 'team_today.snapshot'|trans({'%time%': data.generated_at}) }}</span>
+        <a href="#" class="btn btn-sm btn-ghost-secondary" onclick="window.location.reload(); return false;" title="{{ 'team_today.refresh'|trans }}">{{ icon('refresh', true) }}</a>
+    {% endblock %}
+    {% block box_body_class %}p-0{% endblock %}
+    {% block box_body %}
+        {% if not data.allowed %}
+            <div class="p-3 text-body-secondary">{{ 'team_today.no_permission'|trans }}</div>
+        {% elseif data.rows is empty %}
+            <div class="p-3 text-body-secondary">{{ 'team_today.empty'|trans }}</div>
+        {% else %}
+            <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                <table class="table table-sm table-vcenter table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>{{ 'team_today.col_user'|trans }}</th>
+                            <th>{{ 'team_today.col_status'|trans }}</th>
+                            <th>{{ 'team_today.col_task'|trans }}</th>
+                            <th>{{ 'team_today.col_start'|trans }}</th>
+                            <th class="text-end">{{ 'team_today.col_duration'|trans }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in data.rows %}
+                            <tr>
+                                <td class="text-nowrap fw-medium">{{ row.name }}</td>
+                                <td class="text-nowrap">
+                                    {% if row.status == 'working' %}
+                                        <span class="badge bg-green text-green-fg">{{ 'team_today.status_working'|trans }}</span>
+                                    {% elseif row.status == 'done' %}
+                                        <span class="badge bg-blue text-blue-fg">{{ 'team_today.status_done'|trans }}</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary text-secondary-fg">{{ 'team_today.status_none'|trans }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if row.project or row.activity %}
+                                        {{ row.project }}{% if row.project and row.activity %} — {% endif %}{{ row.activity }}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+                                <td class="text-nowrap">
+                                    {% if row.start and row.start != '-' %}
+                                        {{ row.start }}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                    {% if row.cross_day %}
+                                        <span class="badge bg-yellow text-yellow-fg ms-1">{{ 'team_today.cross_day'|trans }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end text-nowrap"><code>{{ row.duration }}</code></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    {% endblock %}
+    {% block box_footer %}
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <span class="badge bg-green text-green-fg">{{ 'team_today.status_working'|trans }}: {{ data.counts.working }}</span>
+            <span class="badge bg-blue text-blue-fg">{{ 'team_today.status_done'|trans }}: {{ data.counts.done }}</span>
+            <span class="badge bg-secondary text-secondary-fg">{{ 'team_today.status_none'|trans }}: {{ data.counts.none }}</span>
+            <span class="ms-auto text-body-secondary">{{ 'team_today.total'|trans }}: <strong>{{ data.total_duration }}</strong></span>
+        </div>
+    {% endblock %}
+{% endembed %}

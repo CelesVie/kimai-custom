@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+  <file source-language="en" target-language="id" datatype="plaintext" original="messages.en.xlf">
+    <body>
+      <trans-unit id="team_today_title" resname="team_today.title">
+        <source>team_today.title</source>
+        <target state="translated">Tim Hari Ini</target>
+      </trans-unit>
+      <trans-unit id="team_today_status_working" resname="team_today.status_working">
+        <source>team_today.status_working</source>
+        <target state="translated">Sedang Bekerja</target>
+      </trans-unit>
+      <trans-unit id="team_today_status_done" resname="team_today.status_done">
+        <source>team_today.status_done</source>
+        <target state="translated">Selesai Hari Ini</target>
+      </trans-unit>
+      <trans-unit id="team_today_status_none" resname="team_today.status_none">
+        <source>team_today.status_none</source>
+        <target state="translated">Belum Ada Catatan</target>
+      </trans-unit>
+      <trans-unit id="team_today_cross_day" resname="team_today.cross_day">
+        <source>team_today.cross_day</source>
+        <target state="translated">lintas hari</target>
+      </trans-unit>
+      <trans-unit id="team_today_snapshot" resname="team_today.snapshot">
+        <source>team_today.snapshot</source>
+        <target state="translated">Snapshot %time% WIB</target>
+      </trans-unit>
+      <trans-unit id="team_today_refresh" resname="team_today.refresh">
+        <source>team_today.refresh</source>
+        <target state="translated">Muat ulang</target>
+      </trans-unit>
+      <trans-unit id="team_today_total" resname="team_today.total">
+        <source>team_today.total</source>
+        <target state="translated">Total durasi hari ini</target>
+      </trans-unit>
+      <trans-unit id="team_today_col_user" resname="team_today.col_user">
+        <source>team_today.col_user</source>
+        <target state="translated">Nama</target>
+      </trans-unit>
+      <trans-unit id="team_today_col_status" resname="team_today.col_status">
+        <source>team_today.col_status</source>
+        <target state="translated">Status</target>
+      </trans-unit>
+      <trans-unit id="team_today_col_task" resname="team_today.col_task">
+        <source>team_today.col_task</source>
+        <target state="translated">Project / Activity</target>
+      </trans-unit>
+      <trans-unit id="team_today_col_start" resname="team_today.col_start">
+        <source>team_today.col_start</source>
+        <target state="translated">Mulai</target>
+      </trans-unit>
+      <trans-unit id="team_today_col_duration" resname="team_today.col_duration">
+        <source>team_today.col_duration</source>
+        <target state="translated">Durasi Hari Ini</target>
+      </trans-unit>
+      <trans-unit id="team_today_no_permission" resname="team_today.no_permission">
+        <source>team_today.no_permission</source>
+        <target state="translated">Anda tidak memiliki izin untuk melihat timesheet pengguna lain.</target>
+      </trans-unit>
+      <trans-unit id="team_today_empty" resname="team_today.empty">
+        <source>team_today.empty</source>
+        <target state="translated">Tidak ada pengguna dalam cakupan widget ini.</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

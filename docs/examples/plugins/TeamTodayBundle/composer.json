@@ -1,0 +1,21 @@
+{
+    "name": "celesvie/kimai-team-today-bundle",
+    "description": "Kimai dashboard widget: today's team activity (working now, finished today, no entries yet).",
+    "type": "kimai-plugin",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "KimaiPlugin\\TeamTodayBundle\\": ""
+        }
+    },
+    "extra": {
+        "kimai": {
+            "name": "TeamTodayBundle",
+            "require": 27400,
+            "version": "1.0.0"
+        }
+    }
+}

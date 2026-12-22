@@ -22,6 +22,8 @@ berlapis. Semua data produksi serta konfigurasi rahasia disimpan di luar repo.
 - Bot Telegram `kimai-bot` untuk `/menu`, `/status`, `/rekap`, `/mulai`, `/stop`, `/batal`,
   catatan timesheet, dan pengingat timer otomatis (`bot.py` ada di `docs/examples/kimai-bot/`;
   `.env`, token, dan data produksi tetap tidak ikut repo).
+- Plugin contoh Kimai `TeamTodayBundle` — widget Dashboard **Tim Hari Ini** (`teamToday`)
+  di `docs/examples/plugins/TeamTodayBundle/`, dipasang lewat `var/plugins/` tanpa rebuild image.
 - Panduan operasional: backup terenkripsi, praktik keamanan, dan prosedur rebuild/rollback.
 
 **Arsitektur singkat**
@@ -43,6 +45,8 @@ Backup terjadwal ──► arsip terenkripsi (lokal/cloud) + arsip offline GPG
   pemetaan variabel Twig, alur data perusahaan via Invoice Templates, VAT, dan Rates.
 - [`docs/examples/`](docs/examples/README.md) — contoh konfigurasi deployment generik
   + source `bot.py` (semua nilai rahasia memakai placeholder).
+- [`docs/examples/plugins/README.md`](docs/examples/plugins/README.md) — plugin contoh
+  `TeamTodayBundle` ("Tim Hari Ini"): cara pasang, izin, rollback, dan catatan backup.
 
 ---
 

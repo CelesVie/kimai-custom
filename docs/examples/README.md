@@ -13,6 +13,10 @@ deployment dengan izin `600`.
   - [`kimai-bot/docker-compose.example.yml`](kimai-bot/docker-compose.example.yml)
   - [`kimai-bot/Dockerfile`](kimai-bot/Dockerfile)
   - [`kimai-bot/requirements.txt`](kimai-bot/requirements.txt)
+- Plugin contoh:
+  - [`plugins/TeamTodayBundle/`](plugins/TeamTodayBundle/) — widget Dashboard **Tim Hari Ini** (`teamToday`, `TeamTodayBundle` v1.0.0, membutuhkan Kimai 2.74.0 / `27400`); dipasang di `var/plugins/` tanpa rebuild image.
+  - [`plugins/tests/TeamTodayTest.php`](plugins/tests/TeamTodayTest.php) — unit test logika plugin dengan data dummy (container uji terisolasi, bukan DB produksi).
+  - Panduan pasang, izin, dan rollback: [`plugins/README.md`](plugins/README.md).
 
 Panduan perilaku bot ada di [`../KIMAI-BOT.md`](../KIMAI-BOT.md). Salin isi
 `kimai-bot/` ke direktori deployment, buat `.env` dari `.env.example` dengan nilai asli
