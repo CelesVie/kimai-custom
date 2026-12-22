@@ -915,6 +915,34 @@ error akan memberi instruksi. Selesaikan manual, commit, lalu jalankan ulang.
   log runtime, dump database, atau data pelanggan. Gunakan placeholder dan
   `docs/examples/` untuk contoh konfigurasi.
 
+### 7.8 Perilaku Dashboard & Pengaman Input Timesheet
+
+- **Grafik vs ringkasan (bawaan Kimai 2.74.0):** grafik harian
+  `DailyWorkingTimeChart` memfilter `t.date` (`date_tz`) dalam rentang + `t.user` +
+  `t.end IS NOT NULL`, tanpa batas `t.end <= akhir periode`. Ringkasan memakai
+  `TimesheetRepository::queryTimeRange()` dengan `t.begin >= :from` dan
+  `t.end <= :to`, sehingga entri yang `end`-nya melewati akhir hari/minggu/bulan/tahun
+  tidak masuk ringkasan.
+- **Cakupan user berbeda:** strip `PaginatedWorkingTimeChart` ("My working hours")
+  menghitung user yang sedang login, sedangkan 4 kartu `DurationToday/Week/Month/Year`
+  memanggil `getDurationForTimeRange(..., null)` = semua user. Selisih antar keduanya
+  wajar (bukan bug data/cache); tidak ada cache statistik dan query dashboard tidak
+  diubah oleh patch `custom-hhmmss`.
+- **Pengaturan Web UI (System → Settings → Time tracking):**
+  - `Allow time entries in the future` → **No** (`timesheet.rules.allow_future_times=0`)
+    mencegah input `begin`/`end` masa depan.
+  - `Maximum duration of a timesheet record in minutes before saving is rejected`
+    (`timesheet.rules.long_running_duration`) → mis. **720** menit (12 jam), sesuaikan
+    kebijakan tim. Validasi berlaku saat simpan/stop; timer berjalan dilewati dan batas
+    keras 1 tahun tetap ada.
+  - Opsional: set `rounding.default.begin`/`end` = **0** bila ingin detik tersimpan
+    presisi tanpa pembulatan menit (default `1`).
+- **Catatan operasional:** setelah mengubah nilai lewat DB/console, bersihkan cache
+  (`cache:clear --env=prod` sebagai UID `33:33`) karena konfigurasi di-cache.
+  `debug:config kimai` hanya membaca config bundle; verifikasi runtime lewat
+  `/api/config/timesheet` atau uji validasi API. Timer yang sudah berjalan melewati
+  batas harus disesuaikan `end`-nya atau limit dinaikkan sementara sebelum stop.
+
 ---
 
 ## 8. Referensi Cepat
