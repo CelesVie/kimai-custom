@@ -46,8 +46,8 @@ def esc_html(text):
     return html.escape(str(text), quote=False)
 
 
-def extract_api_error(resp, max_len=300):
-    """Ambil pesan error API dan kembalikan teks aman (HTML-escaped) untuk Telegram."""
+def extract_api_error(resp, max_len=300, escape_html=False):
+    """Ambil pesan error API polos; escape HTML hanya bila diminta (setelah pemotongan)."""
     messages = []
     try:
         data = resp.json()
@@ -83,6 +83,7 @@ def extract_api_error(resp, max_len=300):
     if not messages:
         raw = getattr(resp, "text", "") or ""
         raw = re.sub(r"<[^>]+>", " ", str(raw))
+        raw = html.unescape(raw)
         messages.append(" ".join(raw.split()) or f"HTTP {getattr(resp, 'status_code', '?')}")
 
     seen = set()
@@ -94,8 +95,16 @@ def extract_api_error(resp, max_len=300):
             unique.append(clean)
 
     text = "; ".join(unique) or "Tanpa pesan error"
-    return esc_html(text[:max_len])
+    text = text[:max_len]
+    return esc_html(text) if escape_html else text
 
+
+def clip_popup(text, max_len=200):
+    """Batasi popup answer_callback_query (plain text, maks 200 karakter)."""
+    text = str(text)
+    if len(text) <= max_len:
+        return text
+    return text[:max_len - 3] + "..."
 
 def format_seconds(total_sec):
     total_sec = max(0, int(total_sec))
@@ -320,7 +329,7 @@ def cmd_stop(message):
     if failed:
         baris = ["⚠️ Timer <b>masih berjalan</b> — gagal dihentikan:"]
         for rid, dur, code, err in failed:
-            baris.append(f"• ID <code>{rid}</code> (<code>{dur}</code>) — HTTP {code}: {err}")
+            baris.append(f"• ID <code>{rid}</code> (<code>{dur}</code>) — HTTP {code}: {esc_html(err)}")
         baris.append("Sesuaikan waktu selesai atau batas durasi di Web UI Kimai sebelum stop.")
         parts.append("\n".join(baris))
     bot.reply_to(
@@ -355,7 +364,7 @@ def cmd_start_manual(message):
     else:
         bot.reply_to(
             message,
-            f"Gagal memulai timer ({resp.status_code}): {extract_api_error(resp)}",
+            f"Gagal memulai timer ({resp.status_code}): {esc_html(extract_api_error(resp))}",
             parse_mode="HTML",
         )
 
@@ -440,7 +449,22 @@ def handle_callbacks(call):
 
     elif data.startswith("go:"):
         _, proj_id_str, act_id_str = data.split(":")
-        stopped, _failed = stop_all_active()
+        stopped, failed = stop_all_active()
+        if failed:
+            first_rid, first_dur, first_code, first_err = failed[0]
+            popup = clip_popup(
+                f"Gagal menghentikan timer sebelumnya (HTTP {first_code}): {first_err}"
+            )
+            bot.answer_callback_query(call.id, popup, show_alert=True)
+            baris = ["⚠️ <b>Timer sebelumnya masih berjalan</b> — gagal dihentikan:"]
+            for rid, dur, code, err in failed:
+                baris.append(f"• ID <code>{rid}</code> (<code>{dur}</code>) — HTTP {code}: {esc_html(err)}")
+            if stopped:
+                ringkas = ", ".join(f"ID <code>{rid}</code> (<code>{dur}</code>)" for rid, dur in stopped)
+                baris.append(f"Sebagian timer sempat berhenti: {ringkas}")
+            baris.append("Timer baru dibatalkan. Sesuaikan waktu selesai atau batas durasi di Web UI Kimai sebelum stop.")
+            safe_edit(chat_id, msg_id, "\n".join(baris), reply_markup=main_menu_markup())
+            return
         payload = {
             "begin": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
             "project": int(proj_id_str),
@@ -494,15 +518,12 @@ def handle_callbacks(call):
             )
         else:
             reason = extract_api_error(resp)
-            bot.answer_callback_query(
-                call.id,
-                f"Gagal menghentikan timer (HTTP {resp.status_code}): {reason[:180]}",
-                show_alert=True,
-            )
+            popup = clip_popup(f"Gagal menghentikan timer (HTTP {resp.status_code}): {reason}")
+            bot.answer_callback_query(call.id, popup, show_alert=True)
             safe_edit(
                 chat_id,
                 msg_id,
-                f"⚠️ <b>Timer masih berjalan</b>\nHTTP {resp.status_code}: {reason}\n"
+                f"⚠️ <b>Timer masih berjalan</b>\nHTTP {resp.status_code}: {esc_html(reason)}\n"
                 "Sesuaikan waktu selesai atau batas durasi di Web UI Kimai sebelum stop.",
                 reply_markup=main_menu_markup(),
             )

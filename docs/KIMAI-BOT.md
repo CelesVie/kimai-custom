@@ -156,19 +156,25 @@ Verifikasi container tetap `Up` setelahnya.
 
 ## Penanganan Error Validasi API
 
-- `extract_api_error(resp, max_len=300)` membaca error JSON validasi Symfony/Kimai
-  (`errors.errors`, `errors.children.*.errors`, `message`/`error`/`detail`), fallback ke
-  teks respons yang tag HTML-nya dibuang, dipotong maksimal 300 karakter, lalu
-  di-escape dengan `esc_html(...)` sebelum dikirim ke Telegram (`parse_mode="HTML"`).
-- `stop_all_active()` mengembalikan tuple `(stopped, failed)`; kegagalan menyimpan
-  `(id, durasi, status_code, pesan_error)`.
+- `extract_api_error(resp, max_len=300, escape_html=False)` membaca error JSON validasi
+  Symfony/Kimai (`errors.errors`, `errors.children.*.errors`, `message`/`error`/`detail`),
+  fallback ke teks respons yang tag HTML-nya dibuang **lalu `html.unescape()`** (agar entitas
+  seperti `&amp;` tidak ter-escape ganda saat nanti di-escape), dipotong maksimal `max_len`
+  karakter, dan mengembalikan **plain text** secara default; `esc_html(...)` hanya dipakai
+  pemanggil yang mengirim dengan `parse_mode="HTML"` (diterapkan setelah pemotongan).
+- `stop_all_active()` mengembalikan tuple `(stopped, failed)`; `failed` menyimpan alasan
+  **plain text** `(id, durasi, status_code, pesan_error)`.
+- Semua `answer_callback_query()` memakai plain text; popup yang memuat pesan error dipotong
+  `clip_popup(...)` maksimal 200 karakter tanpa `esc_html()`. Pesan/edit mode `HTML` membungkus
+  alasan error dengan `esc_html(...)`.
 - `/stop`: bila timer gagal dihentikan (mis. HTTP 400 `Maximum 12:00:00 hours allowed.`),
   bot menampilkan bahwa timer **masih berjalan** beserta kode HTTP dan alasan yang sudah
   di-escape, plus saran menyesuaikan waktu selesai/batas durasi di Web UI Kimai. Bila
   sebagian berhasil dan sebagian gagal, keduanya dilaporkan.
-- Callback tombol stop menampilkan alasan validasi yang sama; `/mulai` mengganti
-  `resp.text` mentah dengan `extract_api_error(resp)` agar tidak memicu error parse HTML
-  Telegram.
+- Callback `go:<project_id>:<activity_id>`: bila `failed` tidak kosong, bot **membatalkan timer
+  baru** (tidak memanggil endpoint start), melaporkan status HTTP + alasan error, dan
+  menyebut timer yang sempat `stopped` bila ada; `/mulai` mengganti `resp.text` mentah dengan
+  `extract_api_error(resp)` agar tidak memicu error parse HTML Telegram.
 
 ## Keamanan
 
