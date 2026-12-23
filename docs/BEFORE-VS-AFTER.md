@@ -4,7 +4,7 @@
 > sampai **production saat ini** (image custom, skrip otomatis, `/opt/kimai`, repo publik).
 >
 > **Basis perbandingan:** Kimai 2.74.0 upstream → branch `custom-hhmmss` (commit squash di atas tag `2.74.0`).
-> **Tanggal:** 22 Desember 2026
+> **Tanggal:** 23 Desember 2026
 
 ---
 
@@ -16,7 +16,7 @@
 | **Timer aktif** | refresh 10 detik, tampak melompat | refresh **1 detik**, halus |
 | **Modal `+ Buat`** | kolom mulai `HH:MM`, detik dikunci `:00` | kolom mulai `HH:MM:SS` berdetak realtime |
 | **Timer mulai** | loncat ke `00:00:51` (acak) | mulai presisi `00:00:00`/`00:00:01` |
-| **Dashboard tim** | counter angka (`ActiveTimesheets`/`ActiveUsersToday`), tanpa daftar per user; timer aktif & lintas tengah malam terlewat | widget opsional **Tim Hari Ini** (`TeamTodayBundle` di `var/plugins/`, tanpa rebuild image) dengan status `Sedang Bekerja`/`Selesai Hari Ini`/`Belum Ada Catatan`, durasi `HH:MM:SS`, penanda `lintas hari`, izin role |
+| **Dashboard tim** | counter angka (`ActiveTimesheets`/`ActiveUsersToday`), tanpa daftar per user; timer aktif & lintas tengah malam terlewat | widget opsional **Tim Hari Ini** (`TeamTodayBundle` v1.1.0 di `var/plugins/`, tanpa rebuild image): timezone dinamis per user, 2 query terpisah, status `Sedang Bekerja`/`Selesai Hari Ini`/`Belum Ada Catatan`, durasi `HH:MM:SS`, penanda `lintas hari`, alert timer 8/10/12 jam, tab ringkasan per Project, ekspor CSV client-side, auto-refresh opsional |
 | **Deployment** | image resmi + **bind-mount 3 file** manual | **image custom** hasil `pnpm run build` + `docker build` |
 | **SRI hash** | dihitung tangan (`openssl`), rawan salah | dihitung **otomatis** oleh Webpack Encore |
 | **Update versi** | manual, rawan konflik & disk penuh | `./rebuild.sh <versi>` satu perintah |
@@ -385,7 +385,7 @@ Referensi lain yang ikut menunjuk path lama dan sudah diperbaiki: `crontab -l` (
 | `src/Form/TimesheetEditForm.php` | `begin_time` pakai detik | 2 |
 | `public/build/app.ba80b50e.js` | bundle hasil Encore + SRI otomatis | 3 |
 | `rebuild.sh` | otomasi build/kirim/deploy/rollback | 4 |
-| `docs/examples/plugins/TeamTodayBundle/` | plugin widget **Tim Hari Ini** (8 file runtime, tanpa ubah core) | Dashboard |
+| `docs/examples/plugins/TeamTodayBundle/` | plugin widget **Tim Hari Ini** v1.1.0 (8 file runtime, tanpa ubah core) + `tests/TeamTodayTest.php` | Dashboard |
 | `docs/**` | panduan, changelog, dokumen ini | 5 |
 | `.gitignore` | `.deploy.env` | 5 |
 
@@ -465,26 +465,48 @@ lewat env) — tidak ada password di repo.
 > project, activity, dan user demo (`admin@demo.test`) di atas sengaja generik agar aman
 > untuk repo publik.
 
+## Laporan publikasi ke repo
+
+Plugin `v1.1.0` disalin ke `docs/examples/plugins/TeamTodayBundle/` (8 file runtime, `755`/`644`,
+sha256 identik dengan sumber) dan `tests/TeamTodayTest.php` ke `docs/examples/plugins/tests/`.
+Validasi container terisolasi (`--network none`, `DATABASE_URL=sqlite:////tmp/test.sqlite`):
+`php -l` 4 file OK, `composer validate --no-check-publish` valid, `services.yaml` YAML OK,
+`messages.id.xlf`/`messages.en.xlf` XML OK (33 unit tiap file), `kimai:plugins` →
+`TeamTodayBundle 1.1.0 requires 27400`, tag widget `teamToday` terdaftar, `lint:container` OK,
+`lint:twig` OK, unit test `PASS (146 assertions)`.
+
+Status: perubahan belum di-commit/di-push (menunggu review).
+
 ## 8. Dashboard — Status Tim Hari Ini (`TeamTodayBundle`)
 
 Widget opsional yang dipublikasikan sebagai contoh plugin di
 [`examples/plugins/TeamTodayBundle/`](examples/plugins/TeamTodayBundle/), dipasang lewat
 `/opt/kimai/var/plugins/TeamTodayBundle/` tanpa mengubah core dan tanpa rebuild image.
 
-| Aspek | Before (Kimai 2.74.0 bawaan) | After (`custom-hhmmss` + plugin `TeamTodayBundle`) |
+| Aspek | Before (Kimai 2.74.0 bawaan) | After (`custom-hhmmss` + plugin `TeamTodayBundle` v1.1.0) |
 |---|---|---|
 | Daftar per user | tidak ada; hanya counter angka (`ActiveTimesheets`, `ActiveUsersToday`) yang tidak membedakan user per baris | widget **Tim Hari Ini** di Dashboard menampilkan baris per user dengan status `Sedang Bekerja` / `Selesai Hari Ini` / `Belum Ada Catatan` |
-| Timer aktif & lintas malam | `ActiveUsersToday` memakai `queryTimeRange` dengan `end <= akhir hari`, sehingga timer aktif (`end IS NULL`) dan entri lintas tengah malam terlewat | query `t.end IS NULL OR (t.begin < :tomorrowUtc AND t.end > :todayUtc)`; interval dipotong ke jendela hari ini |
-| Durasi & waktu | angka agregat tanpa rincian | durasi harian per user `HH:MM:SS`; timer aktif lintas hari menampilkan tanggal+jam dan penanda `lintas hari` |
-| Zona waktu | helper bawaan/user | jendela hari dihitung eksplisit `Asia/Jakarta` lalu dikonversi ke UTC untuk kolom DB |
+| Timer aktif & lintas malam | `ActiveUsersToday` memakai `queryTimeRange` dengan `end <= akhir hari`, sehingga timer aktif (`end IS NULL`) dan entri lintas tengah malam terlewat | **2 query terpisah**: `fetchActiveEntries()` (`t.end IS NULL`) dan `fetchStoppedEntries()` (`t.end IS NOT NULL`, beririsan hari ini), eager join user/project/customer/activity; interval dipotong ke jendela hari ini |
+| Zona waktu | helper bawaan/user | **timezone dinamis** dari `User::getTimezone()` user login (divalidasi `DateTimeZone`, fallback `Asia/Jakarta`), label lokal `WIB`/`WITA`/`WIT`, lainnya nama IANA; batas hari dikonversi ke UTC |
+| Durasi & waktu | angka agregat tanpa rincian | durasi harian per user `HH:MM:SS`; timer lintas hari menampilkan tanggal+jam dan penanda `lintas hari` |
+| Peringatan timer nyangkut | tidak ada | level dari total elapsed sejak `start_time` sebenarnya (tidak terpotong tengah malam; multi-timer ambil `max()`): `<8 jam` `none`, `>=8 jam` `warn` (kuning), `>=10 jam` `danger` (merah), `>=12 jam` `critical` (batas `long_running_duration`) |
+| Ringkasan per Project | tidak ada | tab `Members` / `Project` (`nav nav-pills` Tabler tanpa CDN), agregasi ber-key `project_id` (`Customer — Project`), `user_count`, `active_user_count`, urut durasi terbesar |
+| Ekspor data | export global lewat halaman Export | **Unduh CSV client-side** dari atribut `data-*` ter-escape Twig, UTF-8 BOM, sanitasi *formula injection* (prefiks `'` untuk nilai berawalan `=`, `+`, `-`, `@`, `\t`, `\r`), nonaktif bila kosong; tanpa route baru |
+| Refresh | manual reload halaman | tombol refresh + **auto-refresh opsional `Auto 60d`** (default mati, state `sessionStorage`, reload hanya saat tab aktif, interval dibersihkan saat dimatikan/`pagehide`, tanpa `onclick` inline) |
 | Izin | widget counter memakai `ROLE_TEAMLEAD` / `view_all_data` | `view_other_timesheet` untuk teamlead (anggota tim dipimpin + diri sendiri); `view_all_data`/super admin = semua user enabled non-system; `ROLE_USER` tidak ditawari dan diblokir di `getData()` |
 | Deployment | perlu ubah core / image | cukup 8 file di `var/plugins/TeamTodayBundle/`, `chown 33:33`, `cache:clear --env=prod`, opsional restart container |
+
+Batasan yang diketahui (v1.1.0):
+
+- `id` panel tab (`team-today-members` / `team-today-projects`) masih statis — pasang 1 instance widget per dashboard.
+- Query timer aktif (`t.end IS NULL`) belum membatasi `t.begin < :tomorrowUtc`; aman untuk pemakaian real-time normal tanpa `allow_future_times`, tetapi relevan saat uji snapshot tanggal lampau.
+- Inline `<script>` bergantung pada ketiadaan header CSP ketat di Kimai 2.74.0; bila reverse proxy menambah CSP ketat, pindahkan script ke file aset terpisah.
 
 Panduan pasang, rollback, dan catatan backup volume `var/plugins` ada di
 [`examples/plugins/README.md`](examples/plugins/README.md).
 
 ---
 
-*Dokumen ini menggambarkan kondisi per 22 Desember 2026. Untuk langkah operasional detail,
+*Dokumen ini menggambarkan kondisi per 23 Desember 2026. Untuk langkah operasional detail,
 lihat [`PANDUAN-FINAL-KIMAI.md`](PANDUAN-FINAL-KIMAI.md); untuk kronologi temuan teknis,
 lihat [`CHANGELOG-2026-12-15.md`](CHANGELOG-2026-12-15.md).*

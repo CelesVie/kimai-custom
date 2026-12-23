@@ -13,14 +13,22 @@ use App\Utils\Duration;
 use App\Widget\Type\AbstractWidgetType;
 use App\Widget\WidgetInterface;
 use DateTimeImmutable;
-use DateTimeInterface;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 class TeamToday extends AbstractWidgetType
 {
-    private const TIMEZONE = 'Asia/Jakarta';
+    public const DEFAULT_TIMEZONE = 'Asia/Jakarta';
+    public const ALERT_WARN = 28800;      // 8h
+    public const ALERT_DANGER = 36000;    // 10h
+    public const ALERT_CRITICAL = 43200;  // 12h
+
+    private const TIMEZONE_LABELS = [
+        'Asia/Jakarta' => 'WIB',
+        'Asia/Makassar' => 'WITA',
+        'Asia/Jayapura' => 'WIT',
+    ];
 
     public function __construct(
         protected UserRepository $userRepository,
@@ -70,8 +78,10 @@ class TeamToday extends AbstractWidgetType
     public function getData(array $options = []): mixed
     {
         $user = $this->getUser();
-        $tz = new DateTimeZone(self::TIMEZONE);
-        $nowLocal = $this->getNow();
+        $tz = $this->resolveTimezone($user);
+        $timezoneName = $tz->getName();
+        $timezoneLabel = self::timezoneLabel($timezoneName);
+        $nowLocal = $this->getNow($tz);
         $snapshot = $nowLocal->format('H:i:s');
         $todayLocal = $nowLocal->setTime(0, 0, 0);
         $todayDate = $todayLocal->format('Y-m-d');
@@ -80,7 +90,7 @@ class TeamToday extends AbstractWidgetType
         $canViewOthers = $this->isGranted('view_other_timesheet');
 
         if (!$seeAll && !$canViewOthers) {
-            return $this->emptyData($snapshot, $todayDate, false);
+            return $this->emptyData($snapshot, $todayDate, false, $timezoneName, $timezoneLabel);
         }
 
         $tomorrowLocal = $todayLocal->modify('+1 day');
@@ -108,21 +118,36 @@ class TeamToday extends AbstractWidgetType
         }
 
         if ($visible === []) {
-            return $this->emptyData($snapshot, $todayDate, true);
+            return $this->emptyData($snapshot, $todayDate, true, $timezoneName, $timezoneLabel);
         }
 
-        $entries = $this->fetchEntries(array_keys($visible), $todayUtc, $tomorrowUtc);
-        $grouped = [];
-        foreach ($entries as $entry) {
+        $userIds = array_keys($visible);
+        // Two separate queries instead of one "end IS NULL OR (...)" condition.
+        $active = $this->fetchActiveEntries($userIds);
+        $stopped = $this->fetchStoppedEntries($userIds, $todayUtc, $tomorrowUtc);
+
+        $activeByUser = [];
+        foreach ($active as $entry) {
             if (!$entry instanceof Timesheet) {
                 continue;
             }
-            $entryUser = $entry->getUser();
-            $uid = $entryUser?->getId();
+            $uid = $entry->getUser()?->getId();
             if ($uid === null || !isset($visible[$uid])) {
                 continue;
             }
-            $grouped[$uid][] = $entry;
+            $activeByUser[$uid][] = $entry;
+        }
+
+        $stoppedByUser = [];
+        foreach ($stopped as $entry) {
+            if (!$entry instanceof Timesheet) {
+                continue;
+            }
+            $uid = $entry->getUser()?->getId();
+            if ($uid === null || !isset($visible[$uid])) {
+                continue;
+            }
+            $stoppedByUser[$uid][] = $entry;
         }
 
         $durationFormatter = new Duration();
@@ -137,7 +162,8 @@ class TeamToday extends AbstractWidgetType
         foreach ($visible as $uid => $candidate) {
             $row = $this->buildRow(
                 $candidate,
-                $grouped[$uid] ?? [],
+                $activeByUser[$uid] ?? [],
+                $stoppedByUser[$uid] ?? [],
                 $durationFormatter,
                 $tz,
                 $todayTs,
@@ -159,16 +185,82 @@ class TeamToday extends AbstractWidgetType
             return strcasecmp($a['name'], $b['name']);
         });
 
+        $projects = $this->summarizeProjects($visible, $activeByUser, $stoppedByUser, $durationFormatter, $todayTs, $tomorrowTs, $nowTs);
+
+        $csvRows = [];
+        foreach ($rows as $row) {
+            $csvRows[] = [
+                $row['name'],
+                $row['status'],
+                $row['project'],
+                $row['activity'],
+                $row['start'],
+                $row['duration'],
+                $row['active_elapsed'],
+                $row['alert_level'],
+            ];
+        }
+        $csvProjects = [];
+        foreach ($projects as $project) {
+            $csvProjects[] = [
+                $project['label'],
+                $project['duration'],
+                (string) $project['user_count'],
+                (string) $project['active_user_count'],
+            ];
+        }
+
         return [
             'allowed' => true,
             'generated_at' => $snapshot,
             'today' => $todayDate,
-            'timezone' => self::TIMEZONE,
+            'timezone' => $timezoneName,
+            'timezone_label' => $timezoneLabel,
             'counts' => $counts,
             'rows' => $rows,
+            'projects' => $projects,
             'total_seconds' => $totalSeconds,
             'total_duration' => $durationFormatter->format($totalSeconds) ?? '00:00:00',
+            'csv_rows' => $csvRows,
+            'csv_projects' => $csvProjects,
         ];
+    }
+
+    /**
+     * Reads the login user's timezone; invalid/empty values fall back to DEFAULT_TIMEZONE.
+     */
+    protected function resolveTimezone(User $user): DateTimeZone
+    {
+        $name = $user->getTimezone();
+        if (is_string($name) && $name !== '') {
+            try {
+                return new DateTimeZone($name);
+            } catch (\Throwable) {
+                // fall through to safe default
+            }
+        }
+
+        return new DateTimeZone(self::DEFAULT_TIMEZONE);
+    }
+
+    public static function timezoneLabel(string $name): string
+    {
+        return self::TIMEZONE_LABELS[$name] ?? $name;
+    }
+
+    public static function alertLevel(int $elapsedSeconds): string
+    {
+        if ($elapsedSeconds >= self::ALERT_CRITICAL) {
+            return 'critical';
+        }
+        if ($elapsedSeconds >= self::ALERT_DANGER) {
+            return 'danger';
+        }
+        if ($elapsedSeconds >= self::ALERT_WARN) {
+            return 'warn';
+        }
+
+        return 'none';
     }
 
     /**
@@ -184,10 +276,12 @@ class TeamToday extends AbstractWidgetType
     }
 
     /**
+     * Query A: running timers (t.end IS NULL).
+     *
      * @param int[] $userIds
      * @return array<int, Timesheet>
      */
-    protected function fetchEntries(array $userIds, DateTimeImmutable $todayUtc, DateTimeImmutable $tomorrowUtc): array
+    protected function fetchActiveEntries(array $userIds): array
     {
         if ($userIds === []) {
             return [];
@@ -195,13 +289,44 @@ class TeamToday extends AbstractWidgetType
 
         $qb = $this->entityManager->createQueryBuilder();
         $qb->select('t')
-            ->addSelect('u', 'p', 'a')
+            ->addSelect('u', 'p', 'a', 'c')
             ->from(Timesheet::class, 't')
             ->join('t.user', 'u')
             ->leftJoin('t.project', 'p')
+            ->leftJoin('p.customer', 'c')
             ->leftJoin('t.activity', 'a')
             ->andWhere($qb->expr()->in('t.user', ':userIds'))
-            ->andWhere('t.end IS NULL OR (t.begin < :tomorrowUtc AND t.end > :todayUtc)')
+            ->andWhere('t.end IS NULL')
+            ->setParameter('userIds', $userIds)
+            ->orderBy('t.begin', 'ASC');
+
+        return $qb->getQuery()->getResult();
+    }
+
+    /**
+     * Query B: finished entries overlapping today's window.
+     *
+     * @param int[] $userIds
+     * @return array<int, Timesheet>
+     */
+    protected function fetchStoppedEntries(array $userIds, DateTimeImmutable $todayUtc, DateTimeImmutable $tomorrowUtc): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        $qb = $this->entityManager->createQueryBuilder();
+        $qb->select('t')
+            ->addSelect('u', 'p', 'a', 'c')
+            ->from(Timesheet::class, 't')
+            ->join('t.user', 'u')
+            ->leftJoin('t.project', 'p')
+            ->leftJoin('p.customer', 'c')
+            ->leftJoin('t.activity', 'a')
+            ->andWhere($qb->expr()->in('t.user', ':userIds'))
+            ->andWhere('t.end IS NOT NULL')
+            ->andWhere('t.begin < :tomorrowUtc')
+            ->andWhere('t.end > :todayUtc')
             ->setParameter('userIds', $userIds)
             ->setParameter('tomorrowUtc', $tomorrowUtc)
             ->setParameter('todayUtc', $todayUtc)
@@ -215,9 +340,9 @@ class TeamToday extends AbstractWidgetType
         return $this->security->isGranted($permission);
     }
 
-    protected function getNow(): DateTimeImmutable
+    protected function getNow(DateTimeZone $tz): DateTimeImmutable
     {
-        return new DateTimeImmutable('now', new DateTimeZone(self::TIMEZONE));
+        return new DateTimeImmutable('now', $tz);
     }
 
     protected function canSeeCandidate(User $candidate, User $currentUser, bool $seeAll): bool
@@ -238,48 +363,49 @@ class TeamToday extends AbstractWidgetType
     }
 
     /**
-     * @param Timesheet[] $entries
+     * @param Timesheet[] $active
+     * @param Timesheet[] $stopped
      * @return array<string, mixed>
      */
     protected function buildRow(
         User $user,
-        array $entries,
+        array $active,
+        array $stopped,
         Duration $durationFormatter,
         DateTimeZone $tz,
         int $todayTs,
         int $tomorrowTs,
         int $nowTs,
     ): array {
-        $active = [];
-        $stopped = [];
         $durationSeconds = 0;
+        $activeElapsed = 0;
 
-        foreach ($entries as $entry) {
-            if (!$entry instanceof Timesheet) {
-                continue;
-            }
+        foreach ($active as $entry) {
             $begin = $entry->getBegin();
             if ($begin === null) {
                 continue;
             }
             $beginTs = $begin->getTimestamp();
-            $end = $entry->getEnd();
+            $clipStart = max($beginTs, $todayTs);
+            $clipEnd = min($nowTs, $tomorrowTs);
+            if ($clipEnd > $clipStart) {
+                $durationSeconds += $clipEnd - $clipStart;
+            }
+            // True elapsed time since the real start (not clipped at midnight).
+            $activeElapsed = max($activeElapsed, max(0, $nowTs - $beginTs));
+        }
 
-            if ($end === null) {
-                $active[] = $entry;
-                $clipStart = max($beginTs, $todayTs);
-                $clipEnd = min($nowTs, $tomorrowTs);
-                if ($clipEnd > $clipStart) {
-                    $durationSeconds += $clipEnd - $clipStart;
-                }
+        foreach ($stopped as $entry) {
+            $begin = $entry->getBegin();
+            $end = $entry->getEnd();
+            if ($begin === null || $end === null) {
                 continue;
             }
-
+            $beginTs = $begin->getTimestamp();
             $endTs = $end->getTimestamp();
             if ($beginTs >= $tomorrowTs || $endTs <= $todayTs) {
                 continue;
             }
-            $stopped[] = $entry;
             $clipStart = max($beginTs, $todayTs);
             $clipEnd = min($endTs, $tomorrowTs);
             if ($clipEnd > $clipStart) {
@@ -309,6 +435,7 @@ class TeamToday extends AbstractWidgetType
 
         $project = $primary?->getProject()?->getName();
         $activity = $primary?->getActivity()?->getName();
+        $alertLevel = $status === 'working' ? self::alertLevel($activeElapsed) : 'none';
 
         return [
             'user_id' => $user->getId(),
@@ -320,24 +447,132 @@ class TeamToday extends AbstractWidgetType
             'cross_day' => $crossDay,
             'duration_seconds' => $durationSeconds,
             'duration' => $durationFormatter->format($durationSeconds) ?? '00:00:00',
+            'active_elapsed_seconds' => $activeElapsed,
+            'active_elapsed' => $activeElapsed > 0 ? ($durationFormatter->format($activeElapsed) ?? '00:00:00') : '',
+            'alert_level' => $alertLevel,
             'entries' => count($active) + count($stopped),
         ];
     }
 
     /**
+     * @param array<int, User> $visible
+     * @param array<int, array<int, Timesheet>> $activeByUser
+     * @param array<int, array<int, Timesheet>> $stoppedByUser
+     * @return array<int, array<string, mixed>>
+     */
+    protected function summarizeProjects(
+        array $visible,
+        array $activeByUser,
+        array $stoppedByUser,
+        Duration $durationFormatter,
+        int $todayTs,
+        int $tomorrowTs,
+        int $nowTs,
+    ): array {
+        $stats = [];
+        $userIds = array_unique(array_merge(array_keys($activeByUser), array_keys($stoppedByUser)));
+
+        foreach ($userIds as $uid) {
+            if (!isset($visible[$uid])) {
+                continue;
+            }
+            $entries = array_merge($activeByUser[$uid] ?? [], $stoppedByUser[$uid] ?? []);
+            foreach ($entries as $entry) {
+                if (!$entry instanceof Timesheet) {
+                    continue;
+                }
+                $begin = $entry->getBegin();
+                if ($begin === null) {
+                    continue;
+                }
+                $project = $entry->getProject();
+                $pid = $project?->getId();
+                if ($pid === null) {
+                    continue;
+                }
+                $beginTs = $begin->getTimestamp();
+                $end = $entry->getEnd();
+                $isActive = $end === null;
+                if ($isActive) {
+                    $clipStart = max($beginTs, $todayTs);
+                    $clipEnd = min($nowTs, $tomorrowTs);
+                } else {
+                    $endTs = $end->getTimestamp();
+                    if ($beginTs >= $tomorrowTs || $endTs <= $todayTs) {
+                        continue;
+                    }
+                    $clipStart = max($beginTs, $todayTs);
+                    $clipEnd = min($endTs, $tomorrowTs);
+                }
+                if ($clipEnd <= $clipStart) {
+                    continue;
+                }
+                if (!isset($stats[$pid])) {
+                    $customer = $project->getCustomer()?->getName();
+                    $name = $project->getName();
+                    $label = ($customer !== null && $customer !== '') ? $customer . ' — ' . $name : $name;
+                    $stats[$pid] = [
+                        'project_id' => $pid,
+                        'project' => $name,
+                        'customer' => $customer ?? '',
+                        'label' => $label,
+                        'duration_seconds' => 0,
+                        'users' => [],
+                        'active_users' => [],
+                    ];
+                }
+                $stats[$pid]['duration_seconds'] += $clipEnd - $clipStart;
+                $stats[$pid]['users'][$uid] = true;
+                if ($isActive) {
+                    $stats[$pid]['active_users'][$uid] = true;
+                }
+            }
+        }
+
+        $projects = [];
+        foreach ($stats as $stat) {
+            $projects[] = [
+                'project_id' => $stat['project_id'],
+                'project' => $stat['project'],
+                'customer' => $stat['customer'],
+                'label' => $stat['label'],
+                'duration_seconds' => $stat['duration_seconds'],
+                'duration' => $durationFormatter->format($stat['duration_seconds']) ?? '00:00:00',
+                'user_count' => count($stat['users']),
+                'active_user_count' => count($stat['active_users']),
+            ];
+        }
+
+        usort($projects, static function (array $a, array $b): int {
+            $cmp = $b['duration_seconds'] <=> $a['duration_seconds'];
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+
+            return strcasecmp($a['label'], $b['label']);
+        });
+
+        return $projects;
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    private function emptyData(string $snapshot, string $todayDate, bool $allowed): array
+    private function emptyData(string $snapshot, string $todayDate, bool $allowed, string $timezoneName, string $timezoneLabel): array
     {
         return [
             'allowed' => $allowed,
             'generated_at' => $snapshot,
             'today' => $todayDate,
-            'timezone' => self::TIMEZONE,
+            'timezone' => $timezoneName,
+            'timezone_label' => $timezoneLabel,
             'counts' => ['working' => 0, 'done' => 0, 'none' => 0],
             'rows' => [],
+            'projects' => [],
             'total_seconds' => 0,
             'total_duration' => '00:00:00',
+            'csv_rows' => [],
+            'csv_projects' => [],
         ];
     }
 }

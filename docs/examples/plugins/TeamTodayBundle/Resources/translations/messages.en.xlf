@@ -24,7 +24,7 @@
       </trans-unit>
       <trans-unit id="team_today_snapshot" resname="team_today.snapshot">
         <source>team_today.snapshot</source>
-        <target state="translated">Snapshot %time% WIB</target>
+        <target state="translated">Snapshot %time% %tz%</target>
       </trans-unit>
       <trans-unit id="team_today_refresh" resname="team_today.refresh">
         <source>team_today.refresh</source>
@@ -54,6 +54,30 @@
         <source>team_today.col_duration</source>
         <target state="translated">Today's Duration</target>
       </trans-unit>
+      <trans-unit id="team_today_col_running" resname="team_today.col_running">
+        <source>team_today.col_running</source>
+        <target state="translated">Running Timer</target>
+      </trans-unit>
+      <trans-unit id="team_today_col_activity" resname="team_today.col_activity">
+        <source>team_today.col_activity</source>
+        <target state="translated">Activity</target>
+      </trans-unit>
+      <trans-unit id="team_today_col_alert" resname="team_today.col_alert">
+        <source>team_today.col_alert</source>
+        <target state="translated">Alert</target>
+      </trans-unit>
+      <trans-unit id="team_today_col_project" resname="team_today.col_project">
+        <source>team_today.col_project</source>
+        <target state="translated">Project</target>
+      </trans-unit>
+      <trans-unit id="team_today_col_users" resname="team_today.col_users">
+        <source>team_today.col_users</source>
+        <target state="translated">Users</target>
+      </trans-unit>
+      <trans-unit id="team_today_col_active_users" resname="team_today.col_active_users">
+        <source>team_today.col_active_users</source>
+        <target state="translated">Active</target>
+      </trans-unit>
       <trans-unit id="team_today_no_permission" resname="team_today.no_permission">
         <source>team_today.no_permission</source>
         <target state="translated">You are not allowed to view other users' timesheets.</target>
@@ -61,6 +85,54 @@
       <trans-unit id="team_today_empty" resname="team_today.empty">
         <source>team_today.empty</source>
         <target state="translated">No users in scope for this widget.</target>
+      </trans-unit>
+      <trans-unit id="team_today_projects_empty" resname="team_today.projects_empty">
+        <source>team_today.projects_empty</source>
+        <target state="translated">No project activity today.</target>
+      </trans-unit>
+      <trans-unit id="team_today_tab_members" resname="team_today.tab_members">
+        <source>team_today.tab_members</source>
+        <target state="translated">Members</target>
+      </trans-unit>
+      <trans-unit id="team_today_tab_projects" resname="team_today.tab_projects">
+        <source>team_today.tab_projects</source>
+        <target state="translated">Project Summary</target>
+      </trans-unit>
+      <trans-unit id="team_today_export_csv" resname="team_today.export_csv">
+        <source>team_today.export_csv</source>
+        <target state="translated">Export CSV</target>
+      </trans-unit>
+      <trans-unit id="team_today_auto_refresh" resname="team_today.auto_refresh">
+        <source>team_today.auto_refresh</source>
+        <target state="translated">Auto 60s</target>
+      </trans-unit>
+      <trans-unit id="team_today_auto_refresh_hint" resname="team_today.auto_refresh_hint">
+        <source>team_today.auto_refresh_hint</source>
+        <target state="translated">Reload this widget every 60 seconds while the tab is visible</target>
+      </trans-unit>
+      <trans-unit id="team_today_alert_warn" resname="team_today.alert_warn">
+        <source>team_today.alert_warn</source>
+        <target state="translated">8h+ running</target>
+      </trans-unit>
+      <trans-unit id="team_today_alert_warn_hint" resname="team_today.alert_warn_hint">
+        <source>team_today.alert_warn_hint</source>
+        <target state="translated">Running timer exceeded 8 hours</target>
+      </trans-unit>
+      <trans-unit id="team_today_alert_danger" resname="team_today.alert_danger">
+        <source>team_today.alert_danger</source>
+        <target state="translated">10h+ running</target>
+      </trans-unit>
+      <trans-unit id="team_today_alert_danger_hint" resname="team_today.alert_danger_hint">
+        <source>team_today.alert_danger_hint</source>
+        <target state="translated">Running timer exceeded 10 hours</target>
+      </trans-unit>
+      <trans-unit id="team_today_alert_critical" resname="team_today.alert_critical">
+        <source>team_today.alert_critical</source>
+        <target state="translated">12h+ limit</target>
+      </trans-unit>
+      <trans-unit id="team_today_alert_critical_hint" resname="team_today.alert_critical_hint">
+        <source>team_today.alert_critical_hint</source>
+        <target state="translated">Running timer reached the 12 hour limit — likely forgotten timer</target>
       </trans-unit>
     </body>
   </file>

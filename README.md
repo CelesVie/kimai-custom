@@ -22,8 +22,10 @@ berlapis. Semua data produksi serta konfigurasi rahasia disimpan di luar repo.
 - Bot Telegram `kimai-bot` untuk `/menu`, `/status`, `/rekap`, `/mulai`, `/stop`, `/batal`,
   catatan timesheet, dan pengingat timer otomatis (`bot.py` ada di `docs/examples/kimai-bot/`;
   `.env`, token, dan data produksi tetap tidak ikut repo).
-- Plugin contoh Kimai `TeamTodayBundle` — widget Dashboard **Tim Hari Ini** (`teamToday`)
-  di `docs/examples/plugins/TeamTodayBundle/`, dipasang lewat `var/plugins/` tanpa rebuild image.
+- Plugin contoh Kimai `TeamTodayBundle` v1.1.0 — widget Dashboard **Tim Hari Ini** (`teamToday`)
+  di `docs/examples/plugins/TeamTodayBundle/`, dipasang lewat `var/plugins/` tanpa rebuild image:
+  timezone dinamis per user, peringatan timer 8/10/12 jam, ringkasan per Project, ekspor CSV,
+  auto-refresh opsional.
 - Panduan operasional: backup terenkripsi, praktik keamanan, dan prosedur rebuild/rollback.
 
 **Arsitektur singkat**

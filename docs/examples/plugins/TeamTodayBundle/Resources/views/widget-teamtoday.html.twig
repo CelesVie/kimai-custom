@@ -1,8 +1,24 @@
+{% set csvRows = data.csv_rows|default([]) %}
+{% set csvProjects = data.csv_projects|default([]) %}
+{% set hasData = data.allowed and data.rows is not empty %}
+
 {% embed '@theme/embeds/card.html.twig' with {'margin_bottom': 0, 'id': 'TeamTodayBox'} %}
     {% block box_title %}{{ title|trans }}{% endblock %}
     {% block box_tools %}
-        <span class="text-body-secondary me-2">{{ 'team_today.snapshot'|trans({'%time%': data.generated_at}) }}</span>
-        <a href="#" class="btn btn-sm btn-ghost-secondary" onclick="window.location.reload(); return false;" title="{{ 'team_today.refresh'|trans }}">{{ icon('refresh', true) }}</a>
+        <span class="text-body-secondary me-2">{{ 'team_today.snapshot'|trans({'%time%': data.generated_at, '%tz%': data.timezone_label}) }}</span>
+        <label class="form-check form-switch d-inline-flex align-items-center me-2 mb-0" title="{{ 'team_today.auto_refresh_hint'|trans }}">
+            <input class="form-check-input" type="checkbox" id="TeamTodayAutoRefresh" data-widget="teamToday" aria-label="{{ 'team_today.auto_refresh'|trans }}">
+            <span class="form-check-label small ms-1">{{ 'team_today.auto_refresh'|trans }}</span>
+        </label>
+        <button type="button" class="btn btn-sm btn-ghost-secondary" id="TeamTodayExportCsv"
+                title="{{ 'team_today.export_csv'|trans }}" aria-label="{{ 'team_today.export_csv'|trans }}"
+                data-csv-rows="{{ csvRows|json_encode|e('html_attr') }}"
+                data-csv-projects="{{ csvProjects|json_encode|e('html_attr') }}"
+                data-csv-name="team-today-{{ data.today }}"
+                data-csv-header-row="{{ ['team_today.col_user', 'team_today.col_status', 'team_today.col_task', 'team_today.col_activity', 'team_today.col_start', 'team_today.col_duration', 'team_today.col_running', 'team_today.col_alert']|map(k => k|trans)|json_encode|e('html_attr') }}"
+                data-csv-header-project="{{ ['team_today.col_project', 'team_today.col_duration', 'team_today.col_users', 'team_today.col_active_users']|map(k => k|trans)|json_encode|e('html_attr') }}"
+                {% if not hasData %}disabled{% endif %}>{{ icon('download', true) }}<span class="ms-1">{{ 'team_today.export_csv'|trans }}</span></button>
+        <a href="#" class="btn btn-sm btn-ghost-secondary" id="TeamTodayRefreshBtn" title="{{ 'team_today.refresh'|trans }}" aria-label="{{ 'team_today.refresh'|trans }}">{{ icon('refresh', true) }}</a>
     {% endblock %}
     {% block box_body_class %}p-0{% endblock %}
     {% block box_body %}
@@ -11,52 +27,113 @@
         {% elseif data.rows is empty %}
             <div class="p-3 text-body-secondary">{{ 'team_today.empty'|trans }}</div>
         {% else %}
-            <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
-                <table class="table table-sm table-vcenter table-striped mb-0">
-                    <thead>
-                        <tr>
-                            <th>{{ 'team_today.col_user'|trans }}</th>
-                            <th>{{ 'team_today.col_status'|trans }}</th>
-                            <th>{{ 'team_today.col_task'|trans }}</th>
-                            <th>{{ 'team_today.col_start'|trans }}</th>
-                            <th class="text-end">{{ 'team_today.col_duration'|trans }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for row in data.rows %}
-                            <tr>
-                                <td class="text-nowrap fw-medium">{{ row.name }}</td>
-                                <td class="text-nowrap">
-                                    {% if row.status == 'working' %}
-                                        <span class="badge bg-green text-green-fg">{{ 'team_today.status_working'|trans }}</span>
-                                    {% elseif row.status == 'done' %}
-                                        <span class="badge bg-blue text-blue-fg">{{ 'team_today.status_done'|trans }}</span>
-                                    {% else %}
-                                        <span class="badge bg-secondary text-secondary-fg">{{ 'team_today.status_none'|trans }}</span>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    {% if row.project or row.activity %}
-                                        {{ row.project }}{% if row.project and row.activity %} — {% endif %}{{ row.activity }}
-                                    {% else %}
-                                        -
-                                    {% endif %}
-                                </td>
-                                <td class="text-nowrap">
-                                    {% if row.start and row.start != '-' %}
-                                        {{ row.start }}
-                                    {% else %}
-                                        -
-                                    {% endif %}
-                                    {% if row.cross_day %}
-                                        <span class="badge bg-yellow text-yellow-fg ms-1">{{ 'team_today.cross_day'|trans }}</span>
-                                    {% endif %}
-                                </td>
-                                <td class="text-end text-nowrap"><code>{{ row.duration }}</code></td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+            <ul class="nav nav-pills px-3 pt-3" data-bs-toggle="tabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <a class="nav-link active" href="#team-today-members" data-bs-toggle="tab" role="tab">{{ 'team_today.tab_members'|trans }}</a>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <a class="nav-link" href="#team-today-projects" data-bs-toggle="tab" role="tab">{{ 'team_today.tab_projects'|trans }}</a>
+                </li>
+            </ul>
+            <div class="tab-content">
+                <div class="tab-pane active" id="team-today-members" role="tabpanel">
+                    <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                        <table class="table table-sm table-vcenter table-striped mb-0">
+                            <thead>
+                                <tr>
+                                    <th>{{ 'team_today.col_user'|trans }}</th>
+                                    <th>{{ 'team_today.col_status'|trans }}</th>
+                                    <th>{{ 'team_today.col_task'|trans }}</th>
+                                    <th>{{ 'team_today.col_start'|trans }}</th>
+                                    <th class="text-end">{{ 'team_today.col_running'|trans }}</th>
+                                    <th class="text-end">{{ 'team_today.col_duration'|trans }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in data.rows %}
+                                    <tr>
+                                        <td class="text-nowrap fw-medium">{{ row.name }}</td>
+                                        <td class="text-nowrap">
+                                            {% if row.status == 'working' %}
+                                                <span class="badge bg-green text-green-fg">{{ 'team_today.status_working'|trans }}</span>
+                                            {% elseif row.status == 'done' %}
+                                                <span class="badge bg-blue text-blue-fg">{{ 'team_today.status_done'|trans }}</span>
+                                            {% else %}
+                                                <span class="badge bg-secondary text-secondary-fg">{{ 'team_today.status_none'|trans }}</span>
+                                            {% endif %}
+                                            {% if row.alert_level == 'warn' %}
+                                                <span class="badge bg-yellow text-yellow-fg ms-1" title="{{ 'team_today.alert_warn_hint'|trans }}" aria-label="{{ 'team_today.alert_warn'|trans }}">{{ 'team_today.alert_warn'|trans }}</span>
+                                            {% elseif row.alert_level == 'danger' %}
+                                                <span class="badge bg-red text-red-fg ms-1" title="{{ 'team_today.alert_danger_hint'|trans }}" aria-label="{{ 'team_today.alert_danger'|trans }}">{{ 'team_today.alert_danger'|trans }}</span>
+                                            {% elseif row.alert_level == 'critical' %}
+                                                <span class="badge bg-red text-red-fg ms-1 fw-bold" title="{{ 'team_today.alert_critical_hint'|trans }}" aria-label="{{ 'team_today.alert_critical'|trans }}">{{ 'team_today.alert_critical'|trans }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if row.project or row.activity %}
+                                                {{ row.project }}{% if row.project and row.activity %} — {% endif %}{{ row.activity }}
+                                            {% else %}
+                                                -
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-nowrap">
+                                            {% if row.start and row.start != '-' %}
+                                                {{ row.start }}
+                                            {% else %}
+                                                -
+                                            {% endif %}
+                                            {% if row.cross_day %}
+                                                <span class="badge bg-yellow text-yellow-fg ms-1">{{ 'team_today.cross_day'|trans }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-end text-nowrap">
+                                            {% if row.active_elapsed is not empty %}
+                                                <code>{{ row.active_elapsed }}</code>
+                                            {% else %}
+                                                -
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-end text-nowrap"><code>{{ row.duration }}</code></td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="tab-pane" id="team-today-projects" role="tabpanel">
+                    {% if data.projects is empty %}
+                        <div class="p-3 text-body-secondary">{{ 'team_today.projects_empty'|trans }}</div>
+                    {% else %}
+                        <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                            <table class="table table-sm table-vcenter table-striped mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>{{ 'team_today.col_project'|trans }}</th>
+                                        <th class="text-center">{{ 'team_today.col_users'|trans }}</th>
+                                        <th class="text-center">{{ 'team_today.col_active_users'|trans }}</th>
+                                        <th class="text-end">{{ 'team_today.col_duration'|trans }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for project in data.projects %}
+                                        <tr>
+                                            <td>{{ project.label }}</td>
+                                            <td class="text-center">{{ project.user_count }}</td>
+                                            <td class="text-center">
+                                                {% if project.active_user_count > 0 %}
+                                                    <span class="badge bg-green text-green-fg">{{ project.active_user_count }}</span>
+                                                {% else %}
+                                                    <span class="text-body-secondary">0</span>
+                                                {% endif %}
+                                            </td>
+                                            <td class="text-end text-nowrap"><code>{{ project.duration }}</code></td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% endif %}
+                </div>
             </div>
         {% endif %}
     {% endblock %}
@@ -69,3 +146,109 @@
         </div>
     {% endblock %}
 {% endembed %}
+
+<script type="text/javascript">
+(function () {
+    var box = document.getElementById('TeamTodayBox');
+    if (!box) {
+        return;
+    }
+
+    var refresh = document.getElementById('TeamTodayRefreshBtn');
+    if (refresh) {
+        refresh.addEventListener('click', function (event) {
+            event.preventDefault();
+            window.location.reload();
+        });
+    }
+
+    var exportButton = document.getElementById('TeamTodayExportCsv');
+    if (exportButton && !exportButton.disabled) {
+        var csvCell = function (value) {
+            var text = value === null || value === undefined ? '' : String(value);
+            if (/^[=+\-@\t\r]/.test(text.replace(/^\s+/, ''))) {
+                text = "'" + text;
+            }
+            return '"' + text.replace(/"/g, '""') + '"';
+        };
+        var parseList = function (raw) {
+            try {
+                var parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        };
+        exportButton.addEventListener('click', function () {
+            var rows = parseList(exportButton.getAttribute('data-csv-rows') || '[]');
+            var projects = parseList(exportButton.getAttribute('data-csv-projects') || '[]');
+            var headerRow = parseList(exportButton.getAttribute('data-csv-header-row') || '[]');
+            var headerProject = parseList(exportButton.getAttribute('data-csv-header-project') || '[]');
+            if (rows.length === 0) {
+                return;
+            }
+            var lines = [];
+            lines.push(headerRow.map(csvCell).join(','));
+            rows.forEach(function (row) {
+                lines.push(row.map(csvCell).join(','));
+            });
+            lines.push('');
+            lines.push(headerProject.map(csvCell).join(','));
+            projects.forEach(function (project) {
+                lines.push(project.map(csvCell).join(','));
+            });
+            var blob = new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8;'});
+            var url = URL.createObjectURL(blob);
+            var link = document.createElement('a');
+            link.href = url;
+            link.download = (exportButton.getAttribute('data-csv-name') || 'team-today') + '.csv';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        });
+    }
+
+    var toggle = document.getElementById('TeamTodayAutoRefresh');
+    if (toggle) {
+        var key = 'teamToday.autoRefresh.' + (box.id || 'widget');
+        var timer = null;
+        var stop = function () {
+            if (timer !== null) {
+                window.clearInterval(timer);
+                timer = null;
+            }
+        };
+        var start = function () {
+            stop();
+            timer = window.setInterval(function () {
+                if (document.visibilityState === 'visible') {
+                    window.location.reload();
+                }
+            }, 60000);
+        };
+        try {
+            if (window.sessionStorage.getItem(key) === '1') {
+                toggle.checked = true;
+                start();
+            }
+        } catch (e) {
+            // storage unavailable: keep disabled
+        }
+        toggle.addEventListener('change', function () {
+            try {
+                if (toggle.checked) {
+                    window.sessionStorage.setItem(key, '1');
+                    start();
+                } else {
+                    window.sessionStorage.removeItem(key);
+                    stop();
+                }
+            } catch (e) {
+                stop();
+            }
+        });
+        window.addEventListener('pagehide', stop);
+    }
+})();
+</script>
