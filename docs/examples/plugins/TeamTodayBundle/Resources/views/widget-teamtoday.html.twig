@@ -1,24 +1,40 @@
+{% set uid = data.uid|default('') %}
 {% set csvRows = data.csv_rows|default([]) %}
 {% set csvProjects = data.csv_projects|default([]) %}
+{% set canAudit = data.can_audit|default(false) %}
+{% set auditRows = data.audit_rows|default([]) %}
 {% set hasData = data.allowed and data.rows is not empty %}
+{% set hasExportData = hasData or (canAudit and auditRows is not empty) %}
+{% set auditCsvRows = [] %}
+{% if canAudit %}
+    {% for row in auditRows %}
+        {% set flagLabels = [] %}
+        {% for flag in row.flags %}
+            {% set flagLabels = flagLabels|merge([('team_today.flag_' ~ flag)|trans]) %}
+        {% endfor %}
+        {% set auditCsvRows = auditCsvRows|merge([[row.date, row.user, row.project, row.duration, flagLabels|join(', ')]]) %}
+    {% endfor %}
+{% endif %}
 
-{% embed '@theme/embeds/card.html.twig' with {'margin_bottom': 0, 'id': 'TeamTodayBox'} %}
+{% embed '@theme/embeds/card.html.twig' with {'margin_bottom': 0, 'id': 'TeamTodayBox-' ~ uid} %}
     {% block box_title %}{{ title|trans }}{% endblock %}
     {% block box_tools %}
         <span class="text-body-secondary me-2">{{ 'team_today.snapshot'|trans({'%time%': data.generated_at, '%tz%': data.timezone_label}) }}</span>
-        <label class="form-check form-switch d-inline-flex align-items-center me-2 mb-0" title="{{ 'team_today.auto_refresh_hint'|trans }}">
-            <input class="form-check-input" type="checkbox" id="TeamTodayAutoRefresh" data-widget="teamToday" aria-label="{{ 'team_today.auto_refresh'|trans }}">
+        <label class="form-check form-switch d-inline-flex align-items-center me-2 mb-0" for="TeamTodayAutoRefresh-{{ uid }}" title="{{ 'team_today.auto_refresh_hint'|trans }}">
+            <input class="form-check-input" type="checkbox" id="TeamTodayAutoRefresh-{{ uid }}" data-team-today-role="auto-refresh" aria-label="{{ 'team_today.auto_refresh'|trans }}">
             <span class="form-check-label small ms-1">{{ 'team_today.auto_refresh'|trans }}</span>
         </label>
-        <button type="button" class="btn btn-sm btn-ghost-secondary" id="TeamTodayExportCsv"
+        <button type="button" class="btn btn-sm btn-ghost-secondary" id="TeamTodayExportCsv-{{ uid }}" data-team-today-role="export"
                 title="{{ 'team_today.export_csv'|trans }}" aria-label="{{ 'team_today.export_csv'|trans }}"
                 data-csv-rows="{{ csvRows|json_encode|e('html_attr') }}"
                 data-csv-projects="{{ csvProjects|json_encode|e('html_attr') }}"
-                data-csv-name="team-today-{{ data.today }}"
+                data-csv-name="team-today-{{ data.today }}-{{ uid }}"
                 data-csv-header-row="{{ ['team_today.col_user', 'team_today.col_status', 'team_today.col_task', 'team_today.col_activity', 'team_today.col_start', 'team_today.col_duration', 'team_today.col_running', 'team_today.col_alert']|map(k => k|trans)|json_encode|e('html_attr') }}"
                 data-csv-header-project="{{ ['team_today.col_project', 'team_today.col_duration', 'team_today.col_users', 'team_today.col_active_users']|map(k => k|trans)|json_encode|e('html_attr') }}"
-                {% if not hasData %}disabled{% endif %}>{{ icon('download', true) }}<span class="ms-1">{{ 'team_today.export_csv'|trans }}</span></button>
-        <a href="#" class="btn btn-sm btn-ghost-secondary" id="TeamTodayRefreshBtn" title="{{ 'team_today.refresh'|trans }}" aria-label="{{ 'team_today.refresh'|trans }}">{{ icon('refresh', true) }}</a>
+                {% if canAudit %}data-csv-audit="{{ auditCsvRows|json_encode|e('html_attr') }}"
+                data-csv-header-audit="{{ ['team_today.col_date', 'team_today.col_user', 'team_today.col_project', 'team_today.col_duration', 'team_today.col_flags']|map(k => k|trans)|json_encode|e('html_attr') }}"{% endif %}
+                {% if not hasExportData %}disabled{% endif %}>{{ icon('download', true) }}<span class="ms-1">{{ 'team_today.export_csv'|trans }}</span></button>
+        <a href="#" class="btn btn-sm btn-ghost-secondary" id="TeamTodayRefreshBtn-{{ uid }}" data-team-today-role="refresh" title="{{ 'team_today.refresh'|trans }}" aria-label="{{ 'team_today.refresh'|trans }}">{{ icon('refresh', true) }}</a>
     {% endblock %}
     {% block box_body_class %}p-0{% endblock %}
     {% block box_body %}
@@ -29,14 +45,19 @@
         {% else %}
             <ul class="nav nav-pills px-3 pt-3" data-bs-toggle="tabs" role="tablist">
                 <li class="nav-item" role="presentation">
-                    <a class="nav-link active" href="#team-today-members" data-bs-toggle="tab" role="tab">{{ 'team_today.tab_members'|trans }}</a>
+                    <a class="nav-link active" id="team-today-tab-members-{{ uid }}" href="#team-today-members-{{ uid }}" data-bs-toggle="tab" data-bs-target="#team-today-members-{{ uid }}" aria-controls="team-today-members-{{ uid }}" role="tab">{{ 'team_today.tab_members'|trans }}</a>
                 </li>
                 <li class="nav-item" role="presentation">
-                    <a class="nav-link" href="#team-today-projects" data-bs-toggle="tab" role="tab">{{ 'team_today.tab_projects'|trans }}</a>
+                    <a class="nav-link" id="team-today-tab-projects-{{ uid }}" href="#team-today-projects-{{ uid }}" data-bs-toggle="tab" data-bs-target="#team-today-projects-{{ uid }}" aria-controls="team-today-projects-{{ uid }}" role="tab">{{ 'team_today.tab_projects'|trans }}</a>
                 </li>
+                {% if canAudit %}
+                    <li class="nav-item" role="presentation">
+                        <a class="nav-link" id="team-today-tab-audit-{{ uid }}" href="#team-today-audit-{{ uid }}" data-bs-toggle="tab" data-bs-target="#team-today-audit-{{ uid }}" aria-controls="team-today-audit-{{ uid }}" role="tab">{{ 'team_today.tab_audit'|trans }}{% if data.audit_total_count > 0 %}<span class="badge bg-red text-red-fg ms-1">{{ data.audit_total_count }}</span>{% endif %}</a>
+                    </li>
+                {% endif %}
             </ul>
             <div class="tab-content">
-                <div class="tab-pane active" id="team-today-members" role="tabpanel">
+                <div class="tab-pane active" id="team-today-members-{{ uid }}" role="tabpanel" data-team-tab="members">
                     <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
                         <table class="table table-sm table-vcenter table-striped mb-0">
                             <thead>
@@ -100,7 +121,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="tab-pane" id="team-today-projects" role="tabpanel">
+                <div class="tab-pane" id="team-today-projects-{{ uid }}" role="tabpanel" data-team-tab="projects">
                     {% if data.projects is empty %}
                         <div class="p-3 text-body-secondary">{{ 'team_today.projects_empty'|trans }}</div>
                     {% else %}
@@ -134,6 +155,57 @@
                         </div>
                     {% endif %}
                 </div>
+                {% if canAudit %}
+                    <div class="tab-pane" id="team-today-audit-{{ uid }}" role="tabpanel" data-team-tab="audit">
+                        <div class="px-3 pt-3 d-flex flex-wrap gap-2 align-items-center">
+                            <span class="text-body-secondary small">{{ 'team_today.audit_summary'|trans }}:</span>
+                            <span class="badge bg-red text-red-fg">{{ 'team_today.audit_rate_zero'|trans }}: {{ data.rate_zero_count }}</span>
+                            <span class="badge bg-yellow text-yellow-fg">{{ 'team_today.audit_empty_desc'|trans }}: {{ data.empty_desc_count }}</span>
+                            <span class="badge bg-blue text-blue-fg">{{ 'team_today.audit_long_duration'|trans }}: {{ data.long_duration_count }}</span>
+                        </div>
+                        {% if auditRows is empty %}
+                            <div class="p-3 text-body-secondary">{{ 'team_today.audit_empty'|trans }}</div>
+                        {% else %}
+                            <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                                <table class="table table-sm table-vcenter table-striped mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>{{ 'team_today.col_date'|trans }}</th>
+                                            <th>{{ 'team_today.col_user'|trans }}</th>
+                                            <th>{{ 'team_today.col_project'|trans }}</th>
+                                            <th class="text-end">{{ 'team_today.col_duration'|trans }}</th>
+                                            <th>{{ 'team_today.col_flags'|trans }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for row in auditRows %}
+                                            <tr>
+                                                <td class="text-nowrap">{{ row.date }}</td>
+                                                <td class="text-nowrap fw-medium">{{ row.user }}</td>
+                                                <td>{{ row.project }}</td>
+                                                <td class="text-end text-nowrap"><code>{{ row.duration }}</code></td>
+                                                <td>
+                                                    {% for flag in row.flags %}
+                                                        {% if flag == 'rate_zero' %}
+                                                            <span class="badge bg-red text-red-fg me-1">{{ ('team_today.flag_' ~ flag)|trans }}</span>
+                                                        {% elseif flag == 'empty_desc' %}
+                                                            <span class="badge bg-yellow text-yellow-fg me-1">{{ ('team_today.flag_' ~ flag)|trans }}</span>
+                                                        {% else %}
+                                                            <span class="badge bg-blue text-blue-fg me-1">{{ ('team_today.flag_' ~ flag)|trans }}</span>
+                                                        {% endif %}
+                                                    {% endfor %}
+                                                </td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% if data.audit_truncated %}
+                                <div class="p-3 text-body-secondary small">{{ 'team_today.audit_truncated'|trans({'%count%': data.audit_total_count}) }}</div>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                {% endif %}
             </div>
         {% endif %}
     {% endblock %}
@@ -149,12 +221,13 @@
 
 <script type="text/javascript">
 (function () {
-    var box = document.getElementById('TeamTodayBox');
+    var uid = '{{ uid|e('js') }}';
+    var box = document.getElementById('TeamTodayBox-' + uid);
     if (!box) {
         return;
     }
 
-    var refresh = document.getElementById('TeamTodayRefreshBtn');
+    var refresh = box.querySelector('[data-team-today-role="refresh"]');
     if (refresh) {
         refresh.addEventListener('click', function (event) {
             event.preventDefault();
@@ -162,7 +235,7 @@
         });
     }
 
-    var exportButton = document.getElementById('TeamTodayExportCsv');
+    var exportButton = box.querySelector('[data-team-today-role="export"]');
     if (exportButton && !exportButton.disabled) {
         var csvCell = function (value) {
             var text = value === null || value === undefined ? '' : String(value);
@@ -180,22 +253,26 @@
             }
         };
         exportButton.addEventListener('click', function () {
-            var rows = parseList(exportButton.getAttribute('data-csv-rows') || '[]');
-            var projects = parseList(exportButton.getAttribute('data-csv-projects') || '[]');
-            var headerRow = parseList(exportButton.getAttribute('data-csv-header-row') || '[]');
-            var headerProject = parseList(exportButton.getAttribute('data-csv-header-project') || '[]');
-            if (rows.length === 0) {
+            var pane = box.querySelector('.tab-pane.active');
+            var tab = pane ? (pane.getAttribute('data-team-tab') || 'members') : 'members';
+            var rowsAttr = 'data-csv-rows';
+            var headerAttr = 'data-csv-header-row';
+            if (tab === 'projects') {
+                rowsAttr = 'data-csv-projects';
+                headerAttr = 'data-csv-header-project';
+            } else if (tab === 'audit') {
+                rowsAttr = 'data-csv-audit';
+                headerAttr = 'data-csv-header-audit';
+            }
+            var rows = parseList(exportButton.getAttribute(rowsAttr) || '[]');
+            var header = parseList(exportButton.getAttribute(headerAttr) || '[]');
+            if (rows.length === 0 || header.length === 0) {
                 return;
             }
             var lines = [];
-            lines.push(headerRow.map(csvCell).join(','));
+            lines.push(header.map(csvCell).join(','));
             rows.forEach(function (row) {
                 lines.push(row.map(csvCell).join(','));
-            });
-            lines.push('');
-            lines.push(headerProject.map(csvCell).join(','));
-            projects.forEach(function (project) {
-                lines.push(project.map(csvCell).join(','));
             });
             var blob = new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8;'});
             var url = URL.createObjectURL(blob);
@@ -209,19 +286,19 @@
         });
     }
 
-    var toggle = document.getElementById('TeamTodayAutoRefresh');
+    var toggle = box.querySelector('[data-team-today-role="auto-refresh"]');
     if (toggle) {
-        var key = 'teamToday.autoRefresh.' + (box.id || 'widget');
-        var timer = null;
+        var key = 'teamToday.autoRefresh';
+        var timers = window.__teamTodayAutoRefresh = window.__teamTodayAutoRefresh || {};
         var stop = function () {
-            if (timer !== null) {
-                window.clearInterval(timer);
-                timer = null;
+            if (timers[uid]) {
+                window.clearInterval(timers[uid]);
+                delete timers[uid];
             }
         };
         var start = function () {
             stop();
-            timer = window.setInterval(function () {
+            timers[uid] = window.setInterval(function () {
                 if (document.visibilityState === 'visible') {
                     window.location.reload();
                 }

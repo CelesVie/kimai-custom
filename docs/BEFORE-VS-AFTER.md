@@ -16,7 +16,7 @@
 | **Timer aktif** | refresh 10 detik, tampak melompat | refresh **1 detik**, halus |
 | **Modal `+ Buat`** | kolom mulai `HH:MM`, detik dikunci `:00` | kolom mulai `HH:MM:SS` berdetak realtime |
 | **Timer mulai** | loncat ke `00:00:51` (acak) | mulai presisi `00:00:00`/`00:00:01` |
-| **Dashboard tim** | counter angka (`ActiveTimesheets`/`ActiveUsersToday`), tanpa daftar per user; timer aktif & lintas tengah malam terlewat | widget opsional **Tim Hari Ini** (`TeamTodayBundle` v1.1.0 di `var/plugins/`, tanpa rebuild image): timezone dinamis per user, 2 query terpisah, status `Sedang Bekerja`/`Selesai Hari Ini`/`Belum Ada Catatan`, durasi `HH:MM:SS`, penanda `lintas hari`, alert timer 8/10/12 jam, tab ringkasan per Project, ekspor CSV client-side, auto-refresh opsional |
+| **Dashboard tim** | counter angka (`ActiveTimesheets`/`ActiveUsersToday`), tanpa daftar per user; timer aktif & lintas tengah malam terlewat | widget opsional **Tim Hari Ini** (`TeamTodayBundle` v1.2.0 di `var/plugins/`, tanpa rebuild image): timezone dinamis per user, `fetchActiveEntries` dengan `t.begin < :tomorrowUtc` dan `fetchStoppedEntries` terpisah, status `Sedang Bekerja`/`Selesai Hari Ini`/`Belum Ada Catatan`, durasi `HH:MM:SS`, penanda `lintas hari`, alert timer 8/10/12 jam, Tab Audit khusus admin, dukungan multi-instance `uid`, tab ringkasan per Project, ekspor CSV client-side, auto-refresh opsional dengan `sessionStorage` global |
 | **Deployment** | image resmi + **bind-mount 3 file** manual | **image custom** hasil `pnpm run build` + `docker build` |
 | **SRI hash** | dihitung tangan (`openssl`), rawan salah | dihitung **otomatis** oleh Webpack Encore |
 | **Update versi** | manual, rawan konflik & disk penuh | `./rebuild.sh <versi>` satu perintah |
@@ -385,7 +385,7 @@ Referensi lain yang ikut menunjuk path lama dan sudah diperbaiki: `crontab -l` (
 | `src/Form/TimesheetEditForm.php` | `begin_time` pakai detik | 2 |
 | `public/build/app.ba80b50e.js` | bundle hasil Encore + SRI otomatis | 3 |
 | `rebuild.sh` | otomasi build/kirim/deploy/rollback | 4 |
-| `docs/examples/plugins/TeamTodayBundle/` | plugin widget **Tim Hari Ini** v1.1.0 (8 file runtime, tanpa ubah core) + `tests/TeamTodayTest.php` | Dashboard |
+| `docs/examples/plugins/TeamTodayBundle/` | plugin widget **Tim Hari Ini** v1.2.0 (8 file runtime, tanpa ubah core) + `tests/TeamTodayTest.php` | Dashboard |
 | `docs/**` | panduan, changelog, dokumen ini | 5 |
 | `.gitignore` | `.deploy.env` | 5 |
 
@@ -467,13 +467,13 @@ lewat env) — tidak ada password di repo.
 
 ## Laporan publikasi ke repo
 
-Plugin `v1.1.0` disalin ke `docs/examples/plugins/TeamTodayBundle/` (8 file runtime, `755`/`644`,
+Plugin `v1.2.0` disalin ke `docs/examples/plugins/TeamTodayBundle/` (8 file runtime, `755`/`644`,
 sha256 identik dengan sumber) dan `tests/TeamTodayTest.php` ke `docs/examples/plugins/tests/`.
 Validasi container terisolasi (`--network none`, `DATABASE_URL=sqlite:////tmp/test.sqlite`):
 `php -l` 4 file OK, `composer validate --no-check-publish` valid, `services.yaml` YAML OK,
-`messages.id.xlf`/`messages.en.xlf` XML OK (33 unit tiap file), `kimai:plugins` →
-`TeamTodayBundle 1.1.0 requires 27400`, tag widget `teamToday` terdaftar, `lint:container` OK,
-`lint:twig` OK, unit test `PASS (146 assertions)`.
+`messages.id.xlf`/`messages.en.xlf` XML OK (45 unit tiap file), `kimai:plugins` →
+`TeamTodayBundle 1.2.0 requires 27400`, tag widget `teamToday` terdaftar, `lint:container` OK,
+`lint:twig` OK, unit test `PASS (244 assertions)`.
 
 Status: perubahan belum di-commit/di-push (menunggu review).
 
@@ -483,24 +483,27 @@ Widget opsional yang dipublikasikan sebagai contoh plugin di
 [`examples/plugins/TeamTodayBundle/`](examples/plugins/TeamTodayBundle/), dipasang lewat
 `/opt/kimai/var/plugins/TeamTodayBundle/` tanpa mengubah core dan tanpa rebuild image.
 
-| Aspek | Before (Kimai 2.74.0 bawaan) | After (`custom-hhmmss` + plugin `TeamTodayBundle` v1.1.0) |
+| Aspek | Before (Kimai 2.74.0 bawaan) | After (`custom-hhmmss` + plugin `TeamTodayBundle` v1.2.0) |
 |---|---|---|
 | Daftar per user | tidak ada; hanya counter angka (`ActiveTimesheets`, `ActiveUsersToday`) yang tidak membedakan user per baris | widget **Tim Hari Ini** di Dashboard menampilkan baris per user dengan status `Sedang Bekerja` / `Selesai Hari Ini` / `Belum Ada Catatan` |
-| Timer aktif & lintas malam | `ActiveUsersToday` memakai `queryTimeRange` dengan `end <= akhir hari`, sehingga timer aktif (`end IS NULL`) dan entri lintas tengah malam terlewat | **2 query terpisah**: `fetchActiveEntries()` (`t.end IS NULL`) dan `fetchStoppedEntries()` (`t.end IS NOT NULL`, beririsan hari ini), eager join user/project/customer/activity; interval dipotong ke jendela hari ini |
+| Timer aktif & lintas malam | `ActiveUsersToday` memakai `queryTimeRange` dengan `end <= akhir hari`, sehingga timer aktif (`end IS NULL`) dan entri lintas tengah malam terlewat | **query terpisah**: `fetchActiveEntries()` (`t.end IS NULL AND t.begin < :tomorrowUtc`) dan `fetchStoppedEntries()` (`t.end IS NOT NULL`, beririsan hari ini), eager join user/project/customer/activity; interval dipotong ke jendela hari ini |
 | Zona waktu | helper bawaan/user | **timezone dinamis** dari `User::getTimezone()` user login (divalidasi `DateTimeZone`, fallback `Asia/Jakarta`), label lokal `WIB`/`WITA`/`WIT`, lainnya nama IANA; batas hari dikonversi ke UTC |
 | Durasi & waktu | angka agregat tanpa rincian | durasi harian per user `HH:MM:SS`; timer lintas hari menampilkan tanggal+jam dan penanda `lintas hari` |
 | Peringatan timer nyangkut | tidak ada | level dari total elapsed sejak `start_time` sebenarnya (tidak terpotong tengah malam; multi-timer ambil `max()`): `<8 jam` `none`, `>=8 jam` `warn` (kuning), `>=10 jam` `danger` (merah), `>=12 jam` `critical` (batas `long_running_duration`) |
 | Ringkasan per Project | tidak ada | tab `Members` / `Project` (`nav nav-pills` Tabler tanpa CDN), agregasi ber-key `project_id` (`Customer — Project`), `user_count`, `active_user_count`, urut durasi terbesar |
-| Ekspor data | export global lewat halaman Export | **Unduh CSV client-side** dari atribut `data-*` ter-escape Twig, UTF-8 BOM, sanitasi *formula injection* (prefiks `'` untuk nilai berawalan `=`, `+`, `-`, `@`, `\t`, `\r`), nonaktif bila kosong; tanpa route baru |
-| Refresh | manual reload halaman | tombol refresh + **auto-refresh opsional `Auto 60d`** (default mati, state `sessionStorage`, reload hanya saat tab aktif, interval dibersihkan saat dimatikan/`pagehide`, tanpa `onclick` inline) |
-| Izin | widget counter memakai `ROLE_TEAMLEAD` / `view_all_data` | `view_other_timesheet` untuk teamlead (anggota tim dipimpin + diri sendiri); `view_all_data`/super admin = semua user enabled non-system; `ROLE_USER` tidak ditawari dan diblokir di `getData()` |
+| Tab Audit (khusus admin) | tidak ada | tab **Audit** hanya untuk admin (`isSuperAdmin()` atau `seeAll && view_rate_other_timesheet`); memeriksa entri `exported=false` `end_time IS NOT NULL` bulan berjalan dengan flag `rate_zero` (`billable=true`, `rate=0`), `empty_desc`, `long_duration` (`>= 43200` detik); maksimal 50 baris terbaru (`audit_truncated=true`), nominal tarif dan deskripsi mentah tidak dikirim ke payload/CSV |
+| Ekspor data | export global lewat halaman Export | **Unduh CSV client-side** dari atribut `data-*` ter-escape Twig, mengikuti tab aktif (Members/Project/Audit), UTF-8 BOM, sanitasi *formula injection* (prefiks `'` untuk nilai berawalan `=`, `+`, `-`, `@`, `\t`, `\r`), nonaktif bila kosong; tanpa route baru |
+| Multi-instance | tidak ada | semua ID DOM (root, tab, panel, tombol, checkbox, `<label for>`, `data-bs-target`/`aria-controls`) memakai suffix `uid` acak per render; script di-scope lewat `data-*`, timer di registry global per-`uid` |
+| Refresh | manual reload halaman | tombol refresh + **auto-refresh opsional `Auto 60d`** (default mati, state `sessionStorage` global `'teamToday.autoRefresh'`, reload hanya saat tab aktif, interval dibersihkan saat dimatikan/`pagehide`, tanpa `onclick` inline) |
+| Izin | widget counter memakai `ROLE_TEAMLEAD` / `view_all_data` | `view_other_timesheet` untuk teamlead (anggota tim dipimpin + diri sendiri); `view_all_data`/super admin = semua user enabled non-system; `ROLE_USER` tidak ditawari dan diblokir di `getData()`; tab Audit hanya admin |
 | Deployment | perlu ubah core / image | cukup 8 file di `var/plugins/TeamTodayBundle/`, `chown 33:33`, `cache:clear --env=prod`, opsional restart container |
 
-Batasan yang diketahui (v1.1.0):
+Batasan yang diketahui (v1.2.0):
 
-- `id` panel tab (`team-today-members` / `team-today-projects`) masih statis — pasang 1 instance widget per dashboard.
-- Query timer aktif (`t.end IS NULL`) belum membatasi `t.begin < :tomorrowUtc`; aman untuk pemakaian real-time normal tanpa `allow_future_times`, tetapi relevan saat uji snapshot tanggal lampau.
 - Inline `<script>` bergantung pada ketiadaan header CSP ketat di Kimai 2.74.0; bila reverse proxy menambah CSP ketat, pindahkan script ke file aset terpisah.
+- Data dimuat saat halaman dashboard dibuka; auto-refresh (`Auto 60d`) bersifat opsional, default mati, dan melakukan reload halaman penuh, bukan polling parsial.
+- Daftar Tab Audit dibatasi 50 temuan terbaru pada bulan berjalan; total dan jumlah per flag tetap dihitung dari seluruh baris ter-flag (`audit_truncated=true` bila terpotong).
+- Tidak ada migration, route baru, atau perubahan pada core Kimai/DB.
 
 Panduan pasang, rollback, dan catatan backup volume `var/plugins` ada di
 [`examples/plugins/README.md`](examples/plugins/README.md).

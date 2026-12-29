@@ -134,6 +134,54 @@
         <source>team_today.alert_critical_hint</source>
         <target state="translated">Running timer reached the 12 hour limit — likely forgotten timer</target>
       </trans-unit>
+      <trans-unit id="team_today_tab_audit" resname="team_today.tab_audit">
+        <source>team_today.tab_audit</source>
+        <target state="translated">Audit</target>
+      </trans-unit>
+      <trans-unit id="team_today_col_date" resname="team_today.col_date">
+        <source>team_today.col_date</source>
+        <target state="translated">Date</target>
+      </trans-unit>
+      <trans-unit id="team_today_col_flags" resname="team_today.col_flags">
+        <source>team_today.col_flags</source>
+        <target state="translated">Flags</target>
+      </trans-unit>
+      <trans-unit id="team_today_audit_summary" resname="team_today.audit_summary">
+        <source>team_today.audit_summary</source>
+        <target state="translated">Findings summary</target>
+      </trans-unit>
+      <trans-unit id="team_today_audit_empty" resname="team_today.audit_empty">
+        <source>team_today.audit_empty</source>
+        <target state="translated">No audit findings this month.</target>
+      </trans-unit>
+      <trans-unit id="team_today_audit_truncated" resname="team_today.audit_truncated">
+        <source>team_today.audit_truncated</source>
+        <target state="translated">Showing the latest 50 of %count% findings.</target>
+      </trans-unit>
+      <trans-unit id="team_today_audit_rate_zero" resname="team_today.audit_rate_zero">
+        <source>team_today.audit_rate_zero</source>
+        <target state="translated">Zero rate</target>
+      </trans-unit>
+      <trans-unit id="team_today_audit_empty_desc" resname="team_today.audit_empty_desc">
+        <source>team_today.audit_empty_desc</source>
+        <target state="translated">Empty description</target>
+      </trans-unit>
+      <trans-unit id="team_today_audit_long_duration" resname="team_today.audit_long_duration">
+        <source>team_today.audit_long_duration</source>
+        <target state="translated">Duration ≥12h</target>
+      </trans-unit>
+      <trans-unit id="team_today_flag_rate_zero" resname="team_today.flag_rate_zero">
+        <source>team_today.flag_rate_zero</source>
+        <target state="translated">Zero rate</target>
+      </trans-unit>
+      <trans-unit id="team_today_flag_empty_desc" resname="team_today.flag_empty_desc">
+        <source>team_today.flag_empty_desc</source>
+        <target state="translated">Empty description</target>
+      </trans-unit>
+      <trans-unit id="team_today_flag_long_duration" resname="team_today.flag_long_duration">
+        <source>team_today.flag_long_duration</source>
+        <target state="translated">Duration ≥12h</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

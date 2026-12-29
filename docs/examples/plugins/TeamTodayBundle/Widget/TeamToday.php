@@ -13,6 +13,7 @@ use App\Utils\Duration;
 use App\Widget\Type\AbstractWidgetType;
 use App\Widget\WidgetInterface;
 use DateTimeImmutable;
+use DateTimeInterface;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
@@ -23,6 +24,9 @@ class TeamToday extends AbstractWidgetType
     public const ALERT_WARN = 28800;      // 8h
     public const ALERT_DANGER = 36000;    // 10h
     public const ALERT_CRITICAL = 43200;  // 12h
+    public const AUDIT_LONG_DURATION = 43200; // 12h
+    public const AUDIT_MAX_ROWS = 50;
+    public const AUDIT_FLAGS = ['rate_zero', 'empty_desc', 'long_duration'];
 
     private const TIMEZONE_LABELS = [
         'Asia/Jakarta' => 'WIB',
@@ -33,7 +37,7 @@ class TeamToday extends AbstractWidgetType
     public function __construct(
         protected UserRepository $userRepository,
         protected EntityManagerInterface $entityManager,
-        protected AuthorizationCheckerInterface $security,
+        protected AuthorizationCheckerInterface $authorizationChecker,
     ) {
     }
 
@@ -85,12 +89,15 @@ class TeamToday extends AbstractWidgetType
         $snapshot = $nowLocal->format('H:i:s');
         $todayLocal = $nowLocal->setTime(0, 0, 0);
         $todayDate = $todayLocal->format('Y-m-d');
+        $widgetUid = $this->generateUid();
 
-        $seeAll = $user->isSuperAdmin() || $this->isGranted('view_all_data');
+        $isSuperAdmin = $user->isSuperAdmin();
+        $seeAll = $isSuperAdmin || $this->isGranted('view_all_data');
         $canViewOthers = $this->isGranted('view_other_timesheet');
+        $canAudit = $isSuperAdmin || ($seeAll && $this->isGranted('view_rate_other_timesheet'));
 
         if (!$seeAll && !$canViewOthers) {
-            return $this->emptyData($snapshot, $todayDate, false, $timezoneName, $timezoneLabel);
+            return $this->emptyData($snapshot, $todayDate, false, $timezoneName, $timezoneLabel, $widgetUid);
         }
 
         $tomorrowLocal = $todayLocal->modify('+1 day');
@@ -118,12 +125,12 @@ class TeamToday extends AbstractWidgetType
         }
 
         if ($visible === []) {
-            return $this->emptyData($snapshot, $todayDate, true, $timezoneName, $timezoneLabel);
+            return $this->emptyData($snapshot, $todayDate, true, $timezoneName, $timezoneLabel, $widgetUid);
         }
 
         $userIds = array_keys($visible);
         // Two separate queries instead of one "end IS NULL OR (...)" condition.
-        $active = $this->fetchActiveEntries($userIds);
+        $active = $this->fetchActiveEntries($userIds, $tomorrowUtc);
         $stopped = $this->fetchStoppedEntries($userIds, $todayUtc, $tomorrowUtc);
 
         $activeByUser = [];
@@ -187,6 +194,23 @@ class TeamToday extends AbstractWidgetType
 
         $projects = $this->summarizeProjects($visible, $activeByUser, $stoppedByUser, $durationFormatter, $todayTs, $tomorrowTs, $nowTs);
 
+        $audit = [
+            'rows' => [],
+            'total' => 0,
+            'truncated' => false,
+            'rate_zero_count' => 0,
+            'empty_desc_count' => 0,
+            'long_duration_count' => 0,
+        ];
+        if ($canAudit) {
+            $monthStartLocal = $todayLocal
+                ->setDate((int) $todayLocal->format('Y'), (int) $todayLocal->format('m'), 1)
+                ->setTime(0, 0, 0);
+            $monthStartUtc = $monthStartLocal->setTimezone($utc);
+            $auditEntries = $this->fetchAuditEntries($userIds, $monthStartUtc, $tomorrowUtc);
+            $audit = $this->buildAuditData($auditEntries, $visible, $tz, $durationFormatter);
+        }
+
         $csvRows = [];
         foreach ($rows as $row) {
             $csvRows[] = [
@@ -211,7 +235,9 @@ class TeamToday extends AbstractWidgetType
         }
 
         return [
+            'uid' => $widgetUid,
             'allowed' => true,
+            'can_audit' => $canAudit,
             'generated_at' => $snapshot,
             'today' => $todayDate,
             'timezone' => $timezoneName,
@@ -223,6 +249,12 @@ class TeamToday extends AbstractWidgetType
             'total_duration' => $durationFormatter->format($totalSeconds) ?? '00:00:00',
             'csv_rows' => $csvRows,
             'csv_projects' => $csvProjects,
+            'audit_rows' => $audit['rows'],
+            'audit_total_count' => $audit['total'],
+            'audit_truncated' => $audit['truncated'],
+            'rate_zero_count' => $audit['rate_zero_count'],
+            'empty_desc_count' => $audit['empty_desc_count'],
+            'long_duration_count' => $audit['long_duration_count'],
         ];
     }
 
@@ -281,7 +313,7 @@ class TeamToday extends AbstractWidgetType
      * @param int[] $userIds
      * @return array<int, Timesheet>
      */
-    protected function fetchActiveEntries(array $userIds): array
+    protected function fetchActiveEntries(array $userIds, DateTimeInterface $tomorrowUtc): array
     {
         if ($userIds === []) {
             return [];
@@ -297,7 +329,9 @@ class TeamToday extends AbstractWidgetType
             ->leftJoin('t.activity', 'a')
             ->andWhere($qb->expr()->in('t.user', ':userIds'))
             ->andWhere('t.end IS NULL')
+            ->andWhere('t.begin < :tomorrowUtc')
             ->setParameter('userIds', $userIds)
+            ->setParameter('tomorrowUtc', $tomorrowUtc)
             ->orderBy('t.begin', 'ASC');
 
         return $qb->getQuery()->getResult();
@@ -335,9 +369,165 @@ class TeamToday extends AbstractWidgetType
         return $qb->getQuery()->getResult();
     }
 
+    /**
+     * Query C: flagged finished entries for the audit tab (current month, not exported).
+     *
+     * @param int[] $userIds
+     * @return array<int, Timesheet>
+     */
+    protected function fetchAuditEntries(array $userIds, DateTimeInterface $monthStartUtc, DateTimeInterface $tomorrowUtc): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        $qb = $this->entityManager->createQueryBuilder();
+        $qb->select('t')
+            ->addSelect('u', 'p', 'a', 'c')
+            ->from(Timesheet::class, 't')
+            ->join('t.user', 'u')
+            ->leftJoin('t.project', 'p')
+            ->leftJoin('p.customer', 'c')
+            ->leftJoin('t.activity', 'a')
+            ->andWhere($qb->expr()->in('t.user', ':userIds'))
+            ->andWhere('t.end IS NOT NULL')
+            ->andWhere('t.exported = :exported')
+            ->andWhere('t.begin >= :monthStartUtc')
+            ->andWhere('t.begin < :tomorrowUtc')
+            ->andWhere('(t.billable = :billableTrue AND t.rate = 0) OR (t.description IS NULL OR TRIM(t.description) = \'\') OR (t.duration >= :longDuration)')
+            ->setParameter('userIds', $userIds)
+            ->setParameter('exported', false)
+            ->setParameter('billableTrue', true)
+            ->setParameter('monthStartUtc', $monthStartUtc)
+            ->setParameter('tomorrowUtc', $tomorrowUtc)
+            ->setParameter('longDuration', self::AUDIT_LONG_DURATION)
+            ->orderBy('t.begin', 'DESC')
+            ->addOrderBy('t.id', 'DESC');
+
+        return $qb->getQuery()->getResult();
+    }
+
     protected function isGranted(string $permission): bool
     {
-        return $this->security->isGranted($permission);
+        return $this->authorizationChecker->isGranted($permission);
+    }
+
+    protected function generateUid(): string
+    {
+        try {
+            return bin2hex(random_bytes(4));
+        } catch (\Throwable) {
+            return substr(md5(uniqid('', true)), 0, 8);
+        }
+    }
+
+    /**
+     * @return string[]
+     */
+    protected function auditFlags(Timesheet $entry): array
+    {
+        $flags = [];
+
+        if ($entry->isBillable() && $entry->getRate() == 0.0) {
+            $flags[] = 'rate_zero';
+        }
+
+        $description = $entry->getDescription();
+        if ($description === null || trim($description) === '') {
+            $flags[] = 'empty_desc';
+        }
+
+        $duration = $entry->getDuration();
+        if ($duration !== null && $duration >= self::AUDIT_LONG_DURATION) {
+            $flags[] = 'long_duration';
+        }
+
+        return $flags;
+    }
+
+    protected function auditProjectLabel(Timesheet $entry): string
+    {
+        $project = $entry->getProject();
+        if ($project === null) {
+            return '-';
+        }
+        $customer = $project->getCustomer();
+        $customerName = $customer?->getName();
+        $projectName = $project->getName();
+
+        if ($customerName !== null && $customerName !== '' && $projectName !== null && $projectName !== '') {
+            return $customerName . ' — ' . $projectName;
+        }
+        if ($projectName !== null && $projectName !== '') {
+            return $projectName;
+        }
+        if ($customerName !== null && $customerName !== '') {
+            return $customerName;
+        }
+
+        return '-';
+    }
+
+    /**
+     * @param array<int, Timesheet> $entries
+     * @param array<int, User> $visible
+     * @return array<string, mixed>
+     */
+    protected function buildAuditData(array $entries, array $visible, DateTimeZone $tz, Duration $durationFormatter): array
+    {
+        $counts = ['rate_zero_count' => 0, 'empty_desc_count' => 0, 'long_duration_count' => 0];
+        $items = [];
+
+        foreach ($entries as $entry) {
+            if (!$entry instanceof Timesheet) {
+                continue;
+            }
+            $uid = $entry->getUser()?->getId();
+            if ($uid === null || !isset($visible[$uid])) {
+                continue;
+            }
+            $flags = $this->auditFlags($entry);
+            if ($flags === []) {
+                continue;
+            }
+            foreach ($flags as $flag) {
+                $counts[$flag . '_count']++;
+            }
+            $begin = $entry->getBegin();
+            $durationSeconds = $entry->getDuration() ?? 0;
+            $items[] = [
+                'ts' => $begin?->getTimestamp() ?? 0,
+                'id' => $entry->getId() ?? 0,
+                'date' => $begin !== null ? (new DateTimeImmutable('@' . $begin->getTimestamp()))->setTimezone($tz)->format('Y-m-d') : '',
+                'user' => $visible[$uid]->getDisplayName(),
+                'project' => $this->auditProjectLabel($entry),
+                'duration' => $durationFormatter->format($durationSeconds) ?? '00:00:00',
+                'flags' => $flags,
+            ];
+        }
+
+        usort($items, static function (array $a, array $b): int {
+            return [$b['ts'], $b['id']] <=> [$a['ts'], $a['id']];
+        });
+
+        $total = count($items);
+        $truncated = $total > self::AUDIT_MAX_ROWS;
+        if ($truncated) {
+            $items = array_slice($items, 0, self::AUDIT_MAX_ROWS);
+        }
+        foreach ($items as &$item) {
+            unset($item['ts'], $item['id']);
+        }
+        unset($item);
+
+        return [
+            'rows' => $items,
+            'total' => $total,
+            'truncated' => $truncated,
+            'rate_zero_count' => $counts['rate_zero_count'],
+            'empty_desc_count' => $counts['empty_desc_count'],
+            'long_duration_count' => $counts['long_duration_count'],
+        ];
     }
 
     protected function getNow(DateTimeZone $tz): DateTimeImmutable
@@ -558,10 +748,12 @@ class TeamToday extends AbstractWidgetType
     /**
      * @return array<string, mixed>
      */
-    private function emptyData(string $snapshot, string $todayDate, bool $allowed, string $timezoneName, string $timezoneLabel): array
+    private function emptyData(string $snapshot, string $todayDate, bool $allowed, string $timezoneName, string $timezoneLabel, string $uid): array
     {
         return [
+            'uid' => $uid,
             'allowed' => $allowed,
+            'can_audit' => false,
             'generated_at' => $snapshot,
             'today' => $todayDate,
             'timezone' => $timezoneName,
@@ -573,6 +765,12 @@ class TeamToday extends AbstractWidgetType
             'total_duration' => '00:00:00',
             'csv_rows' => [],
             'csv_projects' => [],
+            'audit_rows' => [],
+            'audit_total_count' => 0,
+            'audit_truncated' => false,
+            'rate_zero_count' => 0,
+            'empty_desc_count' => 0,
+            'long_duration_count' => 0,
         ];
     }
 }
