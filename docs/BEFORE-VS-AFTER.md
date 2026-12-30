@@ -3,8 +3,8 @@
 > Ringkasan seluruh perubahan sistem Kimai: dari **bawaan upstream + bind-mount patch**
 > sampai **production saat ini** (image custom, skrip otomatis, `/opt/kimai`, repo publik).
 >
-> **Basis perbandingan:** Kimai 2.74.0 upstream → branch `custom-hhmmss` (commit squash di atas tag `2.74.0`).
-> **Tanggal:** 23 Desember 2026
+> **Basis perbandingan:** Kimai 2.74.0 upstream → branch `custom-hhmmss` (commit `26227b81` di atas tag `2.74.0`).
+> **Tanggal:** 30 Desember 2026
 
 ---
 
@@ -399,12 +399,17 @@ dari dua instance Kimai 2.74.0 dengan **data dummy identik**:
 | | Before | After |
 |---|---|---|
 | Image | `kimai/kimai2:2.74.0` (asli) | `kimai-custom:2.74.0-hhmmss` |
-| Data dummy | PT Demo Nusantara · Sistem Internal · Pengembangan Fitur | idem |
-| User demo | `admin` (AD) | idem |
+| Data dummy | PT Demo Nusantara · CV Contoh Karya · Sistem Internal · Pengembangan Fitur | idem |
+| User demo | `admin@demo.test`, `lead@demo.test`, `staf1..3@demo.test` | idem |
 
 > [!NOTE]
 > Data dummy dipilih sengaja: **tidak ada** data, nama, atau IP kantor di screenshot.
 > Kedua instance adalah container sementara di laptop, bukan VM produksi.
+> UI pada screenshot berbahasa Inggris (locale `en`) agar cocok dengan tampilan upstream.
+
+> [!NOTE]
+> Template invoice kustom **tidak disertakan** sebagai screenshot pada putaran ini
+> (bukti template tetap berupa `lint:twig` + uji render di dokumen lain).
 
 ### 7.1 Timer aktif + daftar timesheet
 
@@ -446,10 +451,52 @@ Yang diperhatikan:
 > dinding **hilang**. After: detik ikut terkirim (`07:20:44`), jadi timer mulai presisi dari
 > `00:00:00`/`00:00:01` sesuai latensi request.
 
-### 7.4 Cara mengambil ulang screenshot
+### 7.5 Dashboard — bawaan vs `TeamTodayBundle` v1.2.0
+
+Perbandingan widget dashboard memakai data dummy yang sama (5 user demo, 2 customer
+dengan nama proyek sama `Sistem Internal`). UI berbahasa Inggris.
+
+**Before — dashboard stock `kimai/kimai2:2.74.0`**
+
+![Dashboard bawaan sebelum](img/before-dashboard-stock.png)
+
+Hanya counter angka: `Active records = 1`, `Active users today = 2`, `Today = 2:00`.
+Tidak ada daftar per user, status, penanda lintas hari, atau batas 12 jam.
+
+**After — tab `Members` (`TeamTodayBundle` v1.2.0)**
+
+![Dashboard Team Today tab Members](img/after-dashboard-members.png)
+
+- 3 status per user: `Working Now`, `Finished Today`, `No Entries Yet`.
+- Chip `cross-day` pada entri mulai `29/12` yang masih berjalan, plus chip `12h+ limit`
+  (total elapsed ≥ 12 jam) dan `Auto 60s` (auto-refresh opsional, default mati).
+- Tombol `Export CSV` mengekspor tab aktif secara client-side.
+
+**After — tab `Project Summary` (agregasi per `project_id`)**
+
+![Dashboard Team Today tab Project Summary](img/after-dashboard-project.png)
+
+Dua klien (`PT Demo Nusantara` dan `CV Contoh Karya`) punya nama proyek sama
+`Sistem Internal`, tetap terpisah rapi karena agregasi memakai `project_id`, bukan nama.
+
+**After — tab `Audit` (khusus admin)**
+
+![Dashboard Team Today tab Audit](img/after-dashboard-audit-admin.png)
+
+- Badge `3`; chip `Zero rate: 1`, `Empty description: 1`, `Duration ≥12h: 1`.
+- Hanya label flag — **tanpa** nominal tarif atau deskripsi mentah.
+
+**After — tab Audit tidak tersedia untuk Teamlead**
+
+![Dashboard Team Today tampilan teamlead tanpa tab Audit](img/after-dashboard-teamlead-no-audit.png)
+
+Login `lead@demo.test` (`ROLE_TEAMLEAD`): tab hanya `Members` dan `Project Summary`
+(tidak ada `Audit`), dan daftar user dibatasi anggota tim `Tim Demo`.
+
+### 7.6 Cara mengambil ulang screenshot
 
 Script Playwright yang dipakai ada di [`docs/tools/screenshot.js`](tools/screenshot.js)
-(viewport 1280×800, login demo, buat data dummy, ambil 3 gambar):
+(viewport 1280×800, login demo, buat data dummy):
 
 ```bash
 # kedua instance jalan di port 8091 (before) & 8092 (after)
@@ -475,7 +522,8 @@ Validasi container terisolasi (`--network none`, `DATABASE_URL=sqlite:////tmp/te
 `TeamTodayBundle 1.2.0 requires 27400`, tag widget `teamToday` terdaftar, `lint:container` OK,
 `lint:twig` OK, unit test `PASS (244 assertions)`.
 
-Status: perubahan belum di-commit/di-push (menunggu review).
+Status: plugin `v1.2.0` sudah ter-commit & ter-push sebagai `26227b81` di branch `custom-hhmmss`.
+Perubahan dokumentasi putaran ini (tabel §7.5, §9, tautan README) belum di-commit — menunggu review.
 
 ## 8. Dashboard — Status Tim Hari Ini (`TeamTodayBundle`)
 
@@ -505,11 +553,86 @@ Batasan yang diketahui (v1.2.0):
 - Daftar Tab Audit dibatasi 50 temuan terbaru pada bulan berjalan; total dan jumlah per flag tetap dihitung dari seluruh baris ter-flag (`audit_truncated=true` bila terpotong).
 - Tidak ada migration, route baru, atau perubahan pada core Kimai/DB.
 
+Pratinjau visual perbandingan dashboard ada di §7.5 (5 screenshot dummy: stock vs
+`Members`, `Project Summary`, `Audit`, tampilan teamlead).
+
 Panduan pasang, rollback, dan catatan backup volume `var/plugins` ada di
 [`examples/plugins/README.md`](examples/plugins/README.md).
 
 ---
 
-*Dokumen ini menggambarkan kondisi per 23 Desember 2026. Untuk langkah operasional detail,
+## 9. Simulasi Penggunaan di Dunia Pekerjaan
+
+Contoh alur **satu bulan kerja penuh** memakai 100% data dummy:
+
+| Entitas | Nilai dummy |
+|---|---|
+| Customer | `PT Demo Nusantara`, `CV Contoh Karya` |
+| Project | `Sistem Internal` (nama sama di kedua customer) |
+| Activity | `Pengembangan Fitur`, `Dokumentasi Tanpa Tarif`, `Koordinasi Internal` |
+| User | `admin@demo.test` (Super Admin), `lead@demo.test` (Teamlead), `staf1..3@demo.test` (User) |
+| Timezone | `Asia/Jakarta` (label `WIB`) |
+
+### 9.1 Setup awal bulan (30 menit)
+
+1. **Struktur**: Customers → Projects → Activities. Buat 2 customer dan 1 project per
+   customer (boleh nama sama, dibedakan `project_id`). Activity: `Pengembangan Fitur`
+   (billable), `Dokumentasi Tanpa Tarif` (non-billable), `Koordinasi Internal`.
+2. **Tarif default** di level Activity/Customer agar `billable=1` tidak berakhir `rate=0`.
+   Tarif dihitung saat save dan **tidak retroaktif** — set dulu sebelum tim mencatat.
+3. **Role & timezone**: `admin` = Super Admin, 1 teamlead (`ROLE_TEAMLEAD`, memimpin tim
+   `Tim Demo` berisi `staf1..3`), sisanya `ROLE_USER`; timezone user `Asia/Jakarta`.
+4. **Pasang widget** `teamToday`: salin `TeamTodayBundle/` ke `var/plugins/`, `chown 33:33`,
+   `cache:clear --env=prod` (tanpa rebuild image), lalu pilih widget **Team Today** di
+   Dashboard → Settings (tersimpan di bookmark `default` tiap user).
+
+### 9.2 Aktivitas harian & kasus nyata
+
+| Kejadian | Efek di Kimai | Flag Audit |
+|---|---|---|
+| Timer mulai/stop normal | durasi `HH:MM:SS`, tick 1 detik | — |
+| Entri disimpan tanpa deskripsi | `description = NULL` | `empty_desc` |
+| Timer lupa dimatikan melewati tengah malam | berjalan >24 jam, tampil `cross-day`; `long_duration` saat `duration ≥ 43200` detik (12 jam) | `long_duration` |
+| Activity billable tanpa tarif | `billable=1` tapi `rate=0` saat timer **dihentikan** | `rate_zero` |
+
+> Selama timer masih aktif (`end_time IS NULL`), Kimai memang menyimpan `rate=0` /
+> `internal_rate=0` (dihitung saat berhenti) — jadi `rate_zero` hanya relevan untuk entri
+> yang sudah selesai, dan widget Audit memfilter `end_time IS NOT NULL`.
+
+### 9.3 Pemantauan harian Admin / Teamlead
+
+- **Members**: cek 3 status (`Working Now` / `Finished Today` / `No Entries Yet`); chip
+  `12h+ limit` menandai timer nyangkut, `cross-day` menandai entri lintas hari.
+- **Project Summary**: agregasi per `project_id` — dua klien dengan nama proyek sama tetap
+  terpisah.
+- **Auto 60s** (opsional, default mati, state `sessionStorage`) untuk reload berkala;
+  **Unduh CSV** mengekspor tab aktif.
+- **Isolasi akses**: Teamlead hanya melihat anggota tim yang dipimpin; User biasa tidak
+  ditawari widget ini. Tab **Audit** hanya ada untuk Super Admin.
+
+### 9.4 Audit pra-invoice akhir bulan (Admin)
+
+1. Tutup semua timer — pastikan tanpa `end_time IS NULL` (bisa juga dicek di halaman
+   timesheet aktif) agar tidak ada entri setengah jalan yang ikut tertagih.
+2. Buka tab **Audit**: periksa 3 flag `Zero rate`, `Empty description`, `Duration ≥12h`.
+3. Perbaiki: isi deskripsi, lengkapi tarif activity lalu update entri (`PATCH
+   /api/timesheets/{id}` dengan `hourlyRate: null` agar tarif dihitung ulang), potong
+   durasi yang jelas salah.
+4. **Hapus entri uji** (mis. entri coba-coba sebelum tutup bulan) supaya nomor faktur
+   pertama periode baru tetap bersih dan tidak ada baris liar yang ikut `exported=1`.
+5. Pastikan tidak ada timer aktif sebelum menutup bulan.
+
+### 9.5 Tutup bulan & perlindungan data
+
+- Penerbitan invoice menandai semua entri dalam rentang menjadi `exported=1`, sehingga
+  tidak ditarik ulang pada proses berikutnya dan **tidak muncul lagi di tab Audit**.
+- Praktik baik: batasi izin edit/hapus untuk entri `exported=1` (hanya admin, atau kunci
+  periode setelah invoice terbit), dan simpan PDF invoice sebagai arsip.
+- Jalankan proses penutupan bulanan di awal bulan berikutnya setelah audit selesai dan
+  pastikan log menunjukkan jumlah invoice yang dibuat sesuai ekspektasi.
+
+---
+
+*Dokumen ini menggambarkan kondisi per 30 Desember 2026. Untuk langkah operasional detail,
 lihat [`PANDUAN-FINAL-KIMAI.md`](PANDUAN-FINAL-KIMAI.md); untuk kronologi temuan teknis,
 lihat [`CHANGELOG-2026-12-15.md`](CHANGELOG-2026-12-15.md).*

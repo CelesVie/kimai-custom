@@ -46,6 +46,9 @@ Backup terjadwal ──► arsip terenkripsi (lokal/cloud) + arsip offline GPG
   pengingat, deployment `--build`, dan sanitasi.
 - [`docs/templates/README.md`](docs/templates/README.md) — template invoice/laporan,
   pemetaan variabel Twig, alur data perusahaan via Invoice Templates, VAT, dan Rates.
+- [`docs/BEFORE-VS-AFTER.md`](docs/BEFORE-VS-AFTER.md) — perbandingan lengkap Before vs
+  After (format `HH:MM:SS`, modal input, build/SRI, rebuild, dashboard `TeamTodayBundle`),
+  bukti visual di `docs/img/` (§7), dan **§9 simulasi penggunaan satu bulan kerja**.
 - [`docs/examples/`](docs/examples/README.md) — contoh konfigurasi deployment generik
   + source `bot.py` (semua nilai rahasia memakai placeholder).
 - [`docs/examples/plugins/README.md`](docs/examples/plugins/README.md) — plugin contoh
